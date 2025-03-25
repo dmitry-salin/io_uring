@@ -1,5 +1,5 @@
 from sys import has_neon
-from sys.info import is_x86, is_64bit
+from sys.info import is_64bit, is_x86
 from memory import UnsafePointer
 
 
