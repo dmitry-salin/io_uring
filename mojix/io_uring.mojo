@@ -110,7 +110,21 @@ def io_uring_enter[
     Raises:
         `Errno` if the syscall returned an error.
     """
-    var res = syscall[__NR_io_uring_enter, Scalar[DType.int64]](
+    return unsafe_decode_result[.uint32](
+        _io_uring_enter_result(fd, to_submit, min_complete, flags, arg)
+    )
+
+
+@inline(.nodebug)
+def _io_uring_enter_result[Fd: IoUringFileDescriptor](
+    fd: Fd,
+    to_submit: UInt32,
+    min_complete: UInt32,
+    flags: IoUringEnterFlags,
+    arg: EnterArg,
+) -> Int64:
+    """Return the raw result so a queue owner can drain reads before raising."""
+    return syscall[__NR_io_uring_enter, Int64](
         fd.unsafe_fd(),
         to_submit,
         min_complete,
@@ -118,7 +132,6 @@ def io_uring_enter[
         arg.arg_unsafe_ptr,
         arg.size,
     )
-    return unsafe_decode_result[DType.uint32](res)
 
 
 struct IoUringParams(Defaultable, ImplicitlyCopyable, Movable):

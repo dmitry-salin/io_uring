@@ -3,6 +3,7 @@ from linux_raw.ctypes import c_ulong, c_longlong
 comptime __NR_close = 3
 comptime __NR_mmap = 9
 comptime __NR_munmap = 11
+comptime __NR_pread64 = 17
 comptime __NR_madvise = 28
 comptime __NR_socket = 41
 comptime __NR_bind = 49
