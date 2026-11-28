@@ -9,6 +9,71 @@ This repo includes source code for:
 - mojix (I/O wrappers)
 - io_uring
 
+## Exact positioned reads
+
+With an open `FileHandle`, use one reader for independent ranges and any reads
+that depend on their contents. In Pyroquet's footer reader, `size` has already
+passed the minimum file-size check.
+
+```mojo
+from io_uring import FileRange, PositionedReader
+
+var reader = PositionedReader()
+ref [magic, tail] = reader.read_many_exact_at(
+    file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
+)
+```
+
+Pyroquet checks both magic values, decodes `footer_size` from the trailer, and
+checks it against the file bounds and allocation limit. Only then does it read
+the body with the same reader.
+
+```mojo
+var footer_offset = Int64(size) - 8 - Int64(footer_size)
+var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
+```
+
+A single read returns an owned `List[UInt8]` that a parser can take as `bytes^`.
+A batch returns an owned `List[List[UInt8]]` in request order. Mojo 1.2's
+`ref [magic, tail]` borrows the two buffers for inspection. Keep the outer
+list and use `pop()` to move a buffer out. Overlapping and duplicate ranges
+have independent buffers. Both calls preserve the file cursor.
+
+Offsets are `Int64`, lengths are `Int`, and a zero-length range or empty batch
+succeeds. The reader validates every range before allocating the output.
+It continues positive short reads at the next byte and raises on premature EOF
+or an OS read error. Each ring submission covers up to 32 independent reads of
+at most 1 MiB each. The full returned byte count still has to fit in memory.
+
+`PositionedReader()` owns a private ring and selects synchronous `pread64` if
+ring setup fails. To require real ring I/O in a test or benchmark, construct
+`PositionedReader(require_ring=True)`. To select `pread64` explicitly, use
+`PositionedReader.synchronous()`. Each call finishes all submitted reads before
+returning or raising, so the reader can be reused after a file error.
+
+### One-time consumer setup
+
+Build the three precompiled packages from this checkout:
+
+```sh
+pixi run build
+```
+
+From a sibling Pyroquet checkout with the integration applied, compile its
+footer probe in Pyroquet's own environment. The first include directory contains
+`io_uring.mojoc`, `mojix.mojoc`, and `linux_raw.mojoc`.
+
+```sh
+pixi run mojo run -I ../io_uring/build -I src tests/inspect_footer.mojo input.parquet
+```
+
+The [Pyroquet consumer diff](examples/pyroquet.patch) applies to commit
+`952c2ba` with `git apply ../io_uring/examples/pyroquet.patch` from that
+checkout. It includes the footer changes above and a page-header integration.
+The column cursor reuses one reader for bounded header lookahead, then seeks
+to the parsed payload offset so the next sequential payload read starts at
+the right byte. Pyroquet still determines the next page from the parsed header.
+
 ## Ring setup
 
 `IoUring[](sq_entries=128)` opens an ordinary file descriptor and maps the

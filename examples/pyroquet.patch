@@ -1,0 +1,181 @@
+diff --git a/README.md b/README.md
+index e0b26f8..251569f 100644
+--- a/README.md
++++ b/README.md
+@@ -30,6 +30,24 @@ The release workflow builds a Conda package and attaches it to a draft GitHub
+ release after qualification. See [building and distribution](docs/distribution.md)
+ for dependency pins and using the precompiled library.
+ 
++### Local positioned-reader dependency
++
++For the positioned-reader integration, build the sibling `io_uring` checkout with
++its pinned Mojo 1.2.0 environment. From the Pyroquet root, run this once after
++installing the Pixi environment, before building Pyroquet:
++
++```sh
++pixi run --manifest-path ../io_uring/pixi.toml build
++pixi run bash -c 'install -m 644 ../io_uring/build/{linux_raw,mojix,io_uring}.mojoc "$CONDA_PREFIX/lib/mojo/"'
++```
++
++The second command makes the three packages available to ordinary Pyroquet tasks.
++For a standalone compile, you can instead pass the package directory explicitly:
++
++```sh
++pixi run mojo run -I ../io_uring/build -I src tests/inspect_footer.mojo input.parquet
++```
++
+ ## Load, edit and save a column
+ 
+ Suppose `input.parquet` has a FLOAT64 column named `value`. This program fills its
+diff --git a/src/pyroquet/format/footer.mojo b/src/pyroquet/format/footer.mojo
+index 3d00399..407d616 100644
+--- a/src/pyroquet/format/footer.mojo
++++ b/src/pyroquet/format/footer.mojo
+@@ -5,6 +5,7 @@ pyroquet.format.inspect_metadata for schema semantics and file-range validation.
+ """
+ 
+ from std.io.file import FileHandle
++from io_uring import FileRange, PositionedReader
+ from compact_protocol import (
+     CompactReader,
+     CompactLimits,
+@@ -143,12 +144,12 @@ def _read_footer_bytes_from_file(
+     var size = file.seek(0, 2)
+     if size < 12 or size > UInt64(Int.MAX):
+         raise Error(path + ": invalid Parquet file size")
+-    _ = file.seek(0)
+-    var magic = file.read_bytes(4)
++    var reader = PositionedReader()
++    ref [magic, tail] = reader.read_many_exact_at(
++        file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
++    )
+     if magic != [UInt8(80), 65, 82, 49]:
+         raise Error(path + ": unsupported or invalid Parquet magic")
+-    _ = file.seek(Int(size) - 8)
+-    var tail = file.read_bytes(8)
+     if len(tail) != 8:
+         raise Error(path + ": short Parquet trailer read")
+     for i in range(4):
+@@ -159,11 +160,11 @@ def _read_footer_bytes_from_file(
+         footer_size |= UInt32(tail[i]) << UInt32(i * 8)
+     if Int(footer_size) > Int(size) - 12 or Int(footer_size) > limits.max_bytes:
+         raise Error(path + ": footer length exceeds file bounds or limit")
+-    _ = file.seek(Int(size) - 8 - Int(footer_size))
+-    var bytes = file.read_bytes(Int(footer_size))
++    var footer_offset = Int64(size) - 8 - Int64(footer_size)
++    var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
+     if len(bytes) != Int(footer_size):
+         raise Error(path + ": short Parquet footer read")
+-    return _FooterBytes(bytes^, Int64(size) - 8 - Int64(footer_size))
++    return _FooterBytes(bytes^, footer_offset)
+ 
+ 
+ def _read_footer_bytes(
+diff --git a/src/pyroquet/format/pages.mojo b/src/pyroquet/format/pages.mojo
+index 7ad9c07..8caf0d5 100644
+--- a/src/pyroquet/format/pages.mojo
++++ b/src/pyroquet/format/pages.mojo
+@@ -5,6 +5,7 @@ verified. V1 and V2 sizes exclude the serialized header. Unknown page types are
+ rejected until their corresponding header semantics are supported.
+ """
+ from std.io.file import FileHandle
++from io_uring import PositionedReader
+ from compact_protocol import CompactReader, CompactLimits, CompactType
+ from .footer import _expect, _read_footer_bytes_from_file
+ from .codes import CompressionCodec, Encoding, PageHeaderField, PageType
+@@ -253,14 +254,24 @@ def read_page_header(
+     Reads at most max_header_bytes, possibly including some payload. Seeks to
+     payload_offset on success. Caller must supply bounds validated for this file.
+     """
++    var reader = PositionedReader()
++    return _read_page_header(reader, file, offset, chunk_end, limits)
++
++
++def _read_page_header(
++    mut reader: PositionedReader,
++    mut file: FileHandle,
++    offset: Int64,
++    chunk_end: Int64,
++    limits: PageLimits,
++) raises -> PageLocation:
+     limits.validate()
+     if offset < 4 or chunk_end <= offset or chunk_end > Int64(Int.MAX):
+         raise Error("Invalid page/chunk range")
+     var count = limits.max_header_bytes
+     if Int64(count) > chunk_end - offset:
+         count = Int(chunk_end - offset)
+-    _ = file.seek(Int(offset))
+-    var bytes = file.read_bytes(count)
++    var bytes = reader.read_exact_at(file, offset, count)
+     if len(bytes) != count:
+         raise Error("Short page-header lookahead read")
+     var header = parse_page_header(bytes^, limits)
+@@ -278,6 +289,7 @@ struct _ColumnPages(Movable):
+     Drain next() through None to validate final totals. Discard on any error.
+     """
+ 
++    var reader: PositionedReader
+     var col: ColumnChunk
+     var offset: Int64
+     var end: Int64
+@@ -298,7 +310,8 @@ struct _ColumnPages(Movable):
+         num_rows: Int64,
+         max_repetition: Int,
+         limits: PageLimits,
+-    ):
++    ) raises:
++        self.reader = PositionedReader()
+         self.offset = col.data_page_offset
+         if col.dictionary_page_offset != -1:
+             self.offset = col.dictionary_page_offset
+@@ -321,7 +334,9 @@ struct _ColumnPages(Movable):
+             return None
+         if self.page_count >= self.limits.max_pages_per_chunk:
+             raise Error("Page count exceeds configured limit")
+-        var page = read_page_header(file, self.offset, self.end, self.limits)
++        var page = _read_page_header(
++            self.reader, file, self.offset, self.end, self.limits
++        )
+         var h = page.header
+         match h.page_type:
+             case PageType.DICTIONARY_PAGE:
+diff --git a/tests/test_pages.mojo b/tests/test_pages.mojo
+index 7708ea0..151449f 100644
+--- a/tests/test_pages.mojo
++++ b/tests/test_pages.mojo
+@@ -6,7 +6,8 @@ from std.testing import (
+     assert_raises,
+     TestSuite,
+ )
+-from pyroquet.format import parse_page_header, PageLimits
++from temp_directory import TestDirectory
++from pyroquet.format import parse_page_header, read_page_header, PageLimits
+ 
+ 
+ def _v0() -> List[UInt8]:
+@@ -190,6 +191,25 @@ def test_v1_prefix_and_payload_boundary() raises:
+     assert_equal(h.uncompressed_page_size, 12)
+ 
+ 
++def test_lookahead_leaves_cursor_at_payload() raises:
++    with TestDirectory() as directory:
++        var path = directory + "/page"
++        var bytes = _v0()
++        var payload: List[UInt8] = [100, 101, 102, 0, 1, 2, 3, 4, 5, 6, 7, 8]
++        var writer = open(path, "w")
++        writer.write("PAR1")
++        writer.write_bytes(bytes)
++        writer.write_bytes(payload)
++        writer.close()
++        var file = open(path, "r")
++        var page = read_page_header(
++            file, 4, Int64(4 + len(bytes) + len(payload))
++        )
++        assert_equal(page.payload_offset, Int64(4 + len(bytes)))
++        assert_equal(file.seek(0, 1), UInt64(page.payload_offset))
++        assert_equal(file.read_bytes(page.header.compressed_page_size), payload)
++
++
+ def test_v2_defaults_and_levels() raises:
+     var h = parse_page_header(_v3())
+     assert_equal(h.page_type, 3)
