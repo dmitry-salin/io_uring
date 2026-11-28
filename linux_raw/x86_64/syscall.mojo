@@ -6,7 +6,7 @@ from std.sys._assembly import inlined_assembly
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     nr: IntLiteral,
     result_type: TrivialRegisterPassable,
@@ -32,7 +32,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     //,
@@ -60,7 +60,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     arg1_type: TrivialRegisterPassable,
@@ -89,7 +89,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     arg1_type: TrivialRegisterPassable,
@@ -119,7 +119,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     arg1_type: TrivialRegisterPassable,
@@ -152,7 +152,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     arg1_type: TrivialRegisterPassable,
@@ -190,7 +190,7 @@ def syscall[
 # ===----------------------------------------------------------------------===#
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def syscall[
     arg0_type: TrivialRegisterPassable,
     arg1_type: TrivialRegisterPassable,
