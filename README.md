@@ -107,6 +107,19 @@ Use each ring from one thread at a time. `SINGLE_ISSUER` restricts submission
 to one task. `DEFER_TASKRUN` requires `SINGLE_ISSUER` and puts completion waits
 on that same task. `SQPOLL` remains disabled in this fork.
 
+## Borrowing provided buffers
+
+Use `buf.data()` in place of `buf.buf_ptr` and `len(buf)` in place of
+`buf.len`. The returned `Span[UInt8, ...]` covers the completed byte count
+and inherits the buffer's mutability. Finish using the span before consuming
+the buffer with `buf^.into_index()` or deleting the ring. Dropping the buffer
+automatically recycles its index unless you took it with `into_index()`.
+
+When calling `unsafe_buf`, verify that the completion gives you exclusive
+access to the selected buffer and that the byte count fits the entry.
+The borrow tracks Mojo access. If you pass a raw address to an asynchronous
+operation, keep the buffer alive until the kernel finishes using it.
+
 ## Build and test
 
 This port targets Mojo 1.2.0 on x86-64 Linux. Install Pixi and run:

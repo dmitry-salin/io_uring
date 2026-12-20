@@ -329,10 +329,12 @@ struct Sqe[type: SQE](ImplicitlyCopyable, Movable):
     @always_inline
     def cmd(
         mut self,
-    ) -> ref[origin_of(self.addr3_or_optval_or_cmd)] DTypeArray[
-        DType.uint8, 80
-    ] where (Self.type is SQE128):
-        return Pointer(to=self.addr3_or_optval_or_cmd).unsafe_bitcast[
+    ) -> ref[origin_of(self)] DTypeArray[DType.uint8, 80]:
+        # Mojo 1.2 cannot prove the custom identity comparison in a where clause.
+        comptime assert Self.type is SQE128, "cmd() requires SQE128"
+        # The command spans both addr3_or_optval_or_cmd and _big_sqe.
+        var base = Pointer(to=self).unsafe_bitcast[UInt8]()
+        return base.unsafe_offset(Self.type.size - 80).unsafe_bitcast[
             DTypeArray[DType.uint8, 80]
         ]()[]
 
@@ -349,9 +351,8 @@ struct Cqe[type: CQE](ImplicitlyCopyable, Movable):
     @always_inline
     def cmd(
         self,
-    ) -> ref[origin_of(self._big_cqe)] type_of(self._big_cqe) where (
-        Self.type is CQE32
-    ):
+    ) -> ref[origin_of(self._big_cqe)] type_of(self._big_cqe):
+        comptime assert Self.type is CQE32, "cmd() requires CQE32"
         return self._big_cqe
 
 

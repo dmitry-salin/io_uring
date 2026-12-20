@@ -172,6 +172,10 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     ](ref[buf_origin] self, *, index: UInt16, len: UInt32) -> Buf[
         buf_origin, Self.ring_origin
     ]:
+        """Requires exclusive ownership of a completed buffer until recycling.
+        """
+        debug_assert(index < self._ring[].entries, "invalid buffer index")
+        debug_assert(len <= self._ring[].entry_size, "invalid buffer length")
         var buf_ptr = self._ring[]._buf_ptr.unsafe_offset(
             UInt(index) * UInt(self._ring[].entry_size)
         )
@@ -215,9 +219,11 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
         self.unsafe_recycle(index=BufRing.flags_to_index(flags))
 
 
-struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](RegisterPassable):
-    var buf_ptr: Pointer[c_void, MutUntrackedOrigin]
-    var len: UInt32
+struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
+    RegisterPassable, Sized
+):
+    var _buf_ptr: Pointer[c_void, MutUntrackedOrigin]
+    var _len: UInt32
     var index: UInt16
     var _ring_ptr: Pointer[BufRingPtr[Self.ring_origin], Self.buf_origin]
 
@@ -234,14 +240,28 @@ struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](RegisterPassable):
         index: UInt16,
         ring_ptr: Pointer[BufRingPtr[Self.ring_origin], Self.buf_origin],
     ):
-        self.buf_ptr = unsafe_buf_ptr
-        self.len = len
+        self._buf_ptr = unsafe_buf_ptr
+        self._len = len
         self.index = index
         self._ring_ptr = ring_ptr
 
     @always_inline
     def __deinit__(deinit self):
         self._ring_ptr[].unsafe_recycle(index=self.index)
+
+    @always_inline
+    def __len__(self) -> Int:
+        return Int(self._len)
+
+    @always_inline
+    def data[o: Origin](ref[o] self) -> Span[UInt8, o]:
+        """Borrow the completed bytes until this buffer is consumed or recycled.
+        """
+        # Recycling ends access even if the backing ring remains mapped.
+        var ptr = rebind[Pointer[UInt8, o]](
+            self._buf_ptr.unsafe_bitcast[UInt8]()
+        )
+        return Span(unsafe_ptr=ptr, length=len(self))
 
     @always_inline
     def into_index(deinit self) -> UInt16:
