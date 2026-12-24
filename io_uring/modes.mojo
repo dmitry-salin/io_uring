@@ -6,12 +6,12 @@ struct PollingMode(Identifiable, TrivialRegisterPassable):
     var id: UInt8
     var setup_flags: IoUringSetupFlags
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, id: UInt8, setup_flags: IoUringSetupFlags):
         self.id = id
         self.setup_flags = setup_flags
 
-    @always_inline
+    @inline(.always)
     def __is__(self, rhs: Self) -> Bool:
         """Defines whether one PollingMode has the same identity as another.
 
@@ -23,7 +23,7 @@ struct PollingMode(Identifiable, TrivialRegisterPassable):
         """
         return self.id == rhs.id and self.setup_flags == rhs.setup_flags
 
-    @always_inline
+    @inline(.always)
     def __isnot__(self, rhs: Self) -> Bool:
         """Defines whether one PollingMode has a different identity than another.
 

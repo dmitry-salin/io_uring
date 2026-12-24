@@ -9,6 +9,7 @@ version = "0.1.0"
 [tasks]
 build = "bash scripts/build.sh"
 test = "bash scripts/run_tests.sh"
+test-package = { cmd = "bash scripts/test_package.sh", depends-on = ["build"] }
 
 [dependencies]
-mojo = "==1.2.0"
+mojo = "==1.3.0"

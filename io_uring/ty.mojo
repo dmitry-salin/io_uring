@@ -18,11 +18,11 @@ struct WaitArg[
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.arg = IoUringGetEventsArg()
 
-    @always_inline
+    @inline(.always)
     def __init__[
         origin: ImmOrigin
     ](
@@ -33,7 +33,7 @@ struct WaitArg[
         self.arg.sigmask = UInt64(Int(Pointer(to=sigmask)))
         self.arg.sigmask_sz = UInt32(size_of[sigset_t]())
 
-    @always_inline
+    @inline(.always)
     def __init__[
         origin: ImmOrigin
     ](
@@ -43,7 +43,7 @@ struct WaitArg[
         self.arg = IoUringGetEventsArg()
         self.arg.ts = UInt64(Int(Pointer(to=timespec)))
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         ref[Self.sigmask_origin] sigmask: sigset_t,
@@ -58,7 +58,7 @@ struct WaitArg[
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def as_enter_arg(
         self,
     ) -> EnterArg[

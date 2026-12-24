@@ -59,13 +59,13 @@ struct SocketAddrStorV4(SocketAddr, TrivialRegisterPassable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         _size_eq[Self, 16]()
         _align_eq[Self, 4]()
         self.addr = sockaddr_in()
 
-    @always_inline
+    @inline(.always)
     def __init__[origin: ImmOrigin](out self, ref[origin] addr: SocketAddrV4):
         _size_eq[Self, 16]()
         _align_eq[Self, 4]()
@@ -86,7 +86,7 @@ struct SocketAddrStorV4(SocketAddr, TrivialRegisterPassable):
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def addr_unsafe_ptr(ref self) -> Pointer[c_void, MutUntrackedOrigin]:
         return Pointer[c_void, MutUntrackedOrigin](
             unsafe_from_address=Int(Pointer(to=self.addr))
@@ -104,7 +104,7 @@ struct SocketAddrStorAnyMut[Addr: SocketAddr](SocketAddrMut):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.addr = Self.Addr()
         self.len = Self.Addr.ADDR_LEN
@@ -113,11 +113,11 @@ struct SocketAddrStorAnyMut[Addr: SocketAddr](SocketAddrMut):
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def addr_unsafe_ptr(ref self) -> Pointer[c_void, MutUntrackedOrigin]:
         return self.addr.addr_unsafe_ptr()
 
-    @always_inline
+    @inline(.always)
     def len_unsafe_ptr(ref self) -> Pointer[c_void, MutUntrackedOrigin]:
         return Pointer[c_void, MutUntrackedOrigin](
             unsafe_from_address=Int(Pointer(to=self.len))
@@ -133,7 +133,7 @@ struct IpAddrV4(TrivialRegisterPassable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, a: UInt8, b: UInt8, c: UInt8, d: UInt8):
         self.octets = Self.Octets(a, b, c, d)
 
@@ -150,7 +150,7 @@ struct SocketAddrV4(SocketAddrStor, SocketAddrStorMut, TrivialRegisterPassable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self, a: UInt8, b: UInt8, c: UInt8, d: UInt8, *, port: UInt16
     ):
@@ -161,7 +161,7 @@ struct SocketAddrV4(SocketAddrStor, SocketAddrStorMut, TrivialRegisterPassable):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def octets(ref self) -> ref[self.ip.octets] Self.Octets:
         return self.ip.octets
 
@@ -169,12 +169,12 @@ struct SocketAddrV4(SocketAddrStor, SocketAddrStorMut, TrivialRegisterPassable):
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def addr_stor(ref self, out result: Self.AddrStorType):
         result = Self.AddrStorType(self)
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def addr_stor_mut(out result: Self.AddrStorMutType):
         result = Self.AddrStorMutType()
 
@@ -193,7 +193,7 @@ struct SocketType(TrivialRegisterPassable):
 
     var id: RawSocketType
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: RawSocketType):
         self.id = unsafe_id
 
@@ -206,16 +206,16 @@ struct SocketFlags(Defaultable, TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -242,7 +242,7 @@ struct AddrFamily(TrivialRegisterPassable):
 
     var id: RawAddrFamily
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: RawAddrFamily):
         self.id = unsafe_id
 
@@ -284,12 +284,12 @@ struct Protocol(Defaultable, TrivialRegisterPassable):
 
     var id: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         comptime assert IPPROTO_IP == 0
         self = Self(unsafe_id=IPPROTO_IP)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: c_uint):
         self.id = unsafe_id
 
@@ -307,11 +307,11 @@ struct SendFlags(Defaultable, TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value
@@ -330,11 +330,11 @@ struct RecvFlags(Defaultable, TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value

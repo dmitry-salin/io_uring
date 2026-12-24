@@ -63,7 +63,7 @@ struct Cq[type: CQE](Boolable, Movable, Sized):
         self.cqe_head = self._head[]
         self.cqe_tail = self._tail[]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing Cq into a new one.
 
@@ -84,7 +84,7 @@ struct Cq[type: CQE](Boolable, Movable, Sized):
     # Trait implementations
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def __len__(self) -> Int:
         """Returns the number of entries in the cq.
 
@@ -93,7 +93,7 @@ struct Cq[type: CQE](Boolable, Movable, Sized):
         """
         return Int(self.cqe_tail - self.cqe_head)
 
-    @always_inline
+    @inline(.always)
     def __bool__(self) -> Bool:
         """Checks whether the cq has any entries or not.
 
@@ -106,17 +106,17 @@ struct Cq[type: CQE](Boolable, Movable, Sized):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def sync_tail(mut self):
         self.cqe_tail = self.tail()
 
-    @always_inline
+    @inline(.always)
     def sync_head(self):
         _atomic_store(self._head, self.cqe_head)
 
-    @always_inline
+    @inline(.always)
     def tail(self) -> UInt32:
-        return _atomic_load[AtomicOrdering.ACQUIRE](self._tail)
+        return _atomic_load[AtomicOrdering.acquire](self._tail)
 
 
 struct CqPtr[type: CQE, cq_origin: MutOrigin](
@@ -129,11 +129,11 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
     # ===------------------------------------------------------------------=== #
 
     @implicit
-    @always_inline
+    @inline(.always)
     def __init__(out self, ref[Self.cq_origin] cq: Cq[Self.type]):
         self.cq = Pointer(to=cq)
 
-    @always_inline
+    @inline(.always)
     def __deinit__(deinit self):
         self.cq[].sync_head()
 
@@ -141,14 +141,16 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
     # Operator dunders
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __iter__(var self) -> Self:
         return self^
 
-    @always_inline
+    @inline(.always)
     def __next__[
         origin: MutOrigin
-    ](ref[origin] self) -> ref[origin] Cqe[Self.type]:
+    ](ref[origin] self) raises StopIteration -> ref[origin] Cqe[Self.type]:
+        if not self:
+            raise StopIteration()
         var ptr = self.cq[].cqes.unsafe_offset(
             self.cq[].cqe_head & self.cq[].ring_mask
         )
@@ -156,15 +158,11 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
         var mut_ptr = rebind[Pointer[Cqe[Self.type], origin]](ptr)
         return mut_ptr[]
 
-    @always_inline
-    def __has_next__(self) -> Bool:
-        return self.__len__() > 0
-
     # ===------------------------------------------------------------------=== #
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __len__(self) -> Int:
         """Returns the number of entries in the cq.
 
@@ -173,7 +171,7 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
         """
         return len(self.cq[])
 
-    @always_inline
+    @inline(.always)
     def __bool__(self) -> Bool:
         """Checks whether the cq has any entries or not.
 

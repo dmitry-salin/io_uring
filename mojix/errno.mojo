@@ -154,7 +154,7 @@ struct Errno(TrivialRegisterPassable, Writable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, errno: UInt16):
         """Constructs an Errno from the error number.
 
@@ -163,7 +163,7 @@ struct Errno(TrivialRegisterPassable, Writable):
         """
         self = Self(negated_errno=-Int16(errno))
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, error: Error) raises:
         """Constructs an Errno from the Error message.
 
@@ -175,7 +175,7 @@ struct Errno(TrivialRegisterPassable, Writable):
         """
         self = Self(negated_errno=Int16(Int(String(error))))
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, negated_errno: Int16):
         """Constructs an Errno from the negated error number.
 
@@ -192,7 +192,7 @@ struct Errno(TrivialRegisterPassable, Writable):
     # Operator dunders
     # ===-------------------------------------------------------------------===#
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __is__(self, rhs: Self) -> Bool:
         """Defines whether one Errno has the same identity as another.
 
@@ -204,7 +204,7 @@ struct Errno(TrivialRegisterPassable, Writable):
         """
         return self.id == rhs.id
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __isnot__(self, rhs: Self) -> Bool:
         """Defines whether one Errno has a different identity than another.
 
@@ -220,7 +220,7 @@ struct Errno(TrivialRegisterPassable, Writable):
     # Trait implementations
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def write_to[W: Writer](self, mut writer: W):
         """Writes Errno to a writer.
 
@@ -233,7 +233,7 @@ struct Errno(TrivialRegisterPassable, Writable):
         writer.write(self.id)
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _check_for_errors(raw: Scalar[DType.int64]) raises:
     if raw < 0:
         # Linux returns negated error numbers in the range `[-4095; 0)`.
@@ -241,12 +241,12 @@ def _check_for_errors(raw: Scalar[DType.int64]) raises:
         raise String(raw)
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _zero_result(raw: Scalar[DType.int64]):
     debug_assert(raw == 0, "non-zero result")
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def unsafe_decode_result[
     type: DType
 ](raw: Scalar[DType.int64]) raises -> Scalar[type]:
@@ -275,7 +275,7 @@ def unsafe_decode_result[
     return res
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def unsafe_decode_ptr(unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]) raises:
     """Unsafely checks for an error in the result of a syscall that encodes
     a pointer on success.
@@ -292,7 +292,7 @@ def unsafe_decode_ptr(unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]) raises:
     _check_for_errors(Scalar[DType.int64](Int(unsafe_ptr)))
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def unsafe_decode_none(raw: Scalar[DType.int64]) raises:
     """Unsafely checks for an error in the result of a syscall that encodes
     a `NoneType` value on success.

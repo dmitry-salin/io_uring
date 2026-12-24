@@ -4,7 +4,7 @@ from linux_raw.x86_64.general import __NR_close
 from linux_raw.x86_64.syscall import syscall
 
 
-@always_inline
+@inline(.always)
 def close(*, unsafe_fd: UnsafeFd):
     """Closes an unsafe file descriptor directly.
 

@@ -10,11 +10,11 @@ from std.testing import assert_equal, assert_false, assert_raises, assert_true
 struct OpQueue(TrivialRegisterPassable):
     var size: UInt
 
-    @always_inline
+    @inline(.always)
     def __bool__(self) -> Bool:
         return self.size != 0
 
-    @always_inline
+    @inline(.always)
     def pop(mut self):
         self.size -= 1
 
@@ -110,6 +110,12 @@ def test_cq_wait_with_partially_ready_queue() raises:
     assert_equal(len(cq), 2)
     assert_equal(cq.__next__().user_data, 1)
     assert_equal(cq.__next__().user_data, 2)
+    var stopped = False
+    try:
+        _ = cq.__next__()
+    except StopIteration:
+        stopped = True
+    assert_true(stopped)
 
 
 def test_cq_timeout_with_partially_ready_queue() raises:

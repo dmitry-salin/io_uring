@@ -92,7 +92,7 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
         self.sqe_head = self._head[]
         self.sqe_tail = self._tail[]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing Sq into a new one.
 
@@ -114,7 +114,7 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
     # Trait implementations
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def __len__(self) -> Int:
         """Returns the number of available sq entries.
 
@@ -123,7 +123,7 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
         """
         return Int(self.ring_entries - (self.sqe_tail - self.sqe_head))
 
-    @always_inline
+    @inline(.always)
     def __bool__(self) -> Bool:
         """Checks whether the sq has any available entries or not.
 
@@ -137,22 +137,22 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def sync_head(mut self):
-        self.sqe_head = self.head[AtomicOrdering.ACQUIRE]()
+        self.sqe_head = self.head[AtomicOrdering.acquire]()
 
-    @always_inline
+    @inline(.always)
     def head[ordering: AtomicOrdering](self) -> UInt32:
         comptime if Self.polling is SQPOLL:
             return _atomic_load[ordering](self._head)
         else:
             return self._head[]
 
-    @always_inline
+    @inline(.always)
     def sync_tail(mut self):
         _atomic_store(self._tail, self.sqe_tail)
 
-    @always_inline
+    @inline(.always)
     def flush(mut self) -> UInt32:
         # Only userspace writes the shared tail. The release store publishes
         # the SQE writes before the kernel sees the new tail.
@@ -163,9 +163,9 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
         self.sync_head()
         return self.sqe_tail - self.sqe_head
 
-    @always_inline
+    @inline(.always)
     def flags(self) -> UInt32:
-        return _atomic_load[AtomicOrdering.RELAXED](self._flags)
+        return _atomic_load[AtomicOrdering.relaxed](self._flags)
 
 
 struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
@@ -178,7 +178,7 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
     # ===------------------------------------------------------------------=== #
 
     @implicit
-    @always_inline
+    @inline(.always)
     def __init__(out self, ref[Self.sq_origin] sq: Sq[Self.type, Self.polling]):
         self.sq = Pointer(to=sq)
 
@@ -186,14 +186,16 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
     # Operator dunders
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __iter__(var self) -> Self:
         return self^
 
-    @always_inline
+    @inline(.always)
     def __next__[
         origin: MutOrigin
-    ](ref[origin] self) -> ref[origin] Sqe[Self.type]:
+    ](ref[origin] self) raises StopIteration -> ref[origin] Sqe[Self.type]:
+        if not self:
+            raise StopIteration()
         var ptr = self.sq[].sqes.unsafe_offset(
             self.sq[].sqe_tail & self.sq[].ring_mask
         )
@@ -201,15 +203,11 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
         var mut_ptr = rebind[Pointer[Sqe[Self.type], origin]](ptr)
         return _nop_data(mut_ptr[])
 
-    @always_inline
-    def __has_next__(self) -> Bool:
-        return self.__len__() > 0
-
     # ===------------------------------------------------------------------=== #
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __len__(self) -> Int:
         """Returns the number of available sq entries.
 
@@ -218,7 +216,7 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
         """
         return len(self.sq[])
 
-    @always_inline
+    @inline(.always)
     def __bool__(self) -> Bool:
         """Checks whether the sq has any available entries or not.
 

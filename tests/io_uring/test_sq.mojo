@@ -24,7 +24,7 @@ def test_sq_flush_and_retry() raises:
     )
     var kernel_head = ring_mem.unsafe_ptr[UInt32](offset=0, count=1)
     var published_tail = ring_mem.unsafe_ptr[UInt32](offset=4, count=1)
-    kernel_head[] = UInt32.MAX - 1
+    kernel_head[] = UInt32.max - 1
     published_tail[] = kernel_head[]
     ring_mem.unsafe_ptr[UInt32](offset=8, count=1)[] = capacity - 1
     ring_mem.unsafe_ptr[UInt32](offset=12, count=1)[] = capacity
@@ -32,9 +32,12 @@ def test_sq_flush_and_retry() raises:
     var queue = Sq[SQE64, NOPOLL](params, sq_cq_mem=ring_mem, sqes_mem=sqes_mem)
     var sq = SqPtr(queue)
     assert_equal(len(sq), capacity)
-    for _ in range(capacity):
-        _ = sq.__next__()
-    assert_equal(published_tail[], UInt32.MAX - 1)
+    var submitted = 0
+    for _ in sq^:
+        submitted += 1
+        assert_true(submitted <= capacity)
+    assert_equal(submitted, capacity)
+    assert_equal(published_tail[], UInt32.max - 1)
 
     # Publish a full queue across UInt32 wraparound. An interrupted enter
     # can leave the kernel head unchanged, including on a retry.

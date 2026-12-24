@@ -12,7 +12,7 @@ from .types import (
 from mojix.fd import OwnedFd, FileDescriptor
 
 
-@always_inline
+@inline(.always)
 def socket(
     domain: AddrFamily,
     type: SocketType,
@@ -23,7 +23,7 @@ def socket(
     return _socket(domain, type, SocketFlags(), Protocol())
 
 
-@always_inline
+@inline(.always)
 def socket(
     domain: AddrFamily,
     type: SocketType,
@@ -35,7 +35,7 @@ def socket(
     return _socket(domain, type, SocketFlags(), protocol)
 
 
-@always_inline
+@inline(.always)
 def socket(
     domain: AddrFamily,
     type: SocketType,
@@ -48,7 +48,7 @@ def socket(
     return _socket(domain, type, flags, protocol)
 
 
-@always_inline
+@inline(.always)
 def bind[
     Fd: FileDescriptor, Addr: SocketAddrStor
 ](fd: Fd, ref addr: Addr) raises:
@@ -59,7 +59,7 @@ def bind[
     _bind(fd, stor)
 
 
-@always_inline
+@inline(.always)
 def bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
     """Binds a socket to an address.
     [Linux]: https://man7.org/linux/man-pages/man2/bind.2.html.
@@ -67,7 +67,7 @@ def bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
     _bind(fd, addr)
 
 
-@always_inline
+@inline(.always)
 def listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises:
     """Enables listening for incoming connections.
     [Linux]: https://man7.org/linux/man-pages/man2/listen.2.html.

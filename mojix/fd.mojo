@@ -46,7 +46,7 @@ trait UnsafeFileDescriptor:
 
 
 trait FileDescriptor(FromUnsafeFileDescriptor, Movable, UnsafeFileDescriptor):
-    def fd(self) -> Fd[ImmutAnyOrigin]:
+    def fd[o: ImmOrigin, //](ref[o] self) -> Fd[o]:
         ...
 
 
@@ -63,7 +63,7 @@ trait IoUringFileDescriptor(
         ...
 
 
-struct Fd[origin: ImmOrigin = ImmutAnyOrigin](
+struct Fd[origin: ImmOrigin = ImmUntrackedOrigin](
     FileDescriptor,
     IoUringFileDescriptor,
     TrivialRegisterPassable,
@@ -76,7 +76,7 @@ struct Fd[origin: ImmOrigin = ImmutAnyOrigin](
 
     var _fd: UnsafeFd
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_fd: UnsafeFd):
         """Constructs an Fd from an unsafe file descriptor.
 
@@ -93,7 +93,7 @@ struct Fd[origin: ImmOrigin = ImmutAnyOrigin](
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def unsafe_fd(self) -> UnsafeFd:
         """Extracts an unsafe file descriptor.
 
@@ -102,11 +102,11 @@ struct Fd[origin: ImmOrigin = ImmutAnyOrigin](
         """
         return self._fd
 
-    @always_inline("nodebug")
-    def fd(self) -> Fd[ImmutAnyOrigin]:
-        return Fd(unsafe_fd=self._fd)
+    @inline(.nodebug)
+    def fd[o: ImmOrigin, //](ref[o] self) -> Fd[o]:
+        return Fd[o](unsafe_fd=self._fd)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def io_uring_fd(self) -> IoUringFd[Self.IS_REGISTERED]:
         return IoUringFd[Self.IS_REGISTERED](unsafe_fd=self._fd)
 
@@ -126,7 +126,7 @@ struct IoUringFd[is_registered: Bool](
 
     var _fd: UnsafeFd
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_fd: UnsafeFd):
         """Constructs an IoUringFd from an unsafe file descriptor.
 
@@ -143,7 +143,7 @@ struct IoUringFd[is_registered: Bool](
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def unsafe_fd(self) -> UnsafeFd:
         """Extracts an unsafe file descriptor.
 
@@ -152,12 +152,12 @@ struct IoUringFd[is_registered: Bool](
         """
         return self._fd
 
-    @always_inline("nodebug")
-    def fd(self) -> Fd[ImmutAnyOrigin]:
+    @inline(.nodebug)
+    def fd[o: ImmOrigin, //](ref[o] self) -> Fd[o]:
         comptime assert not Self.is_registered
-        return Fd(unsafe_fd=self._fd)
+        return Fd[o](unsafe_fd=self._fd)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def io_uring_fd(self) -> IoUringFd[Self.is_registered]:
         return self
 
@@ -182,7 +182,7 @@ struct OwnedFd[is_registered: Bool = False](
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_fd: UnsafeFd):
         """Constructs an OwnedFd from an unsafe file descriptor.
 
@@ -198,7 +198,7 @@ struct OwnedFd[is_registered: Bool = False](
         debug_assert(unsafe_fd > -1, "invalid file descriptor")
         self._fd = unsafe_fd
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __deinit__(deinit self):
         """Closes/unregisters the file descriptor."""
         comptime if Self.is_registered:
@@ -219,7 +219,7 @@ struct OwnedFd[is_registered: Bool = False](
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def unsafe_fd(self) -> UnsafeFd:
         """Extracts an unsafe file descriptor.
 
@@ -228,17 +228,17 @@ struct OwnedFd[is_registered: Bool = False](
         """
         return self._fd
 
-    @always_inline("nodebug")
-    def fd(self) -> Fd[ImmutAnyOrigin]:
+    @inline(.nodebug)
+    def fd[o: ImmOrigin, //](ref[o] self) -> Fd[o]:
         comptime assert not Self.is_registered
-        return Fd(unsafe_fd=self._fd)
+        return Fd[o](unsafe_fd=self._fd)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def io_uring_fd(self) -> IoUringFd[Self.is_registered]:
         return IoUringFd[Self.is_registered](unsafe_fd=self._fd)
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def unsafe_fd_as_arg(unsafe_fd: UnsafeFd) -> UnsafeFd:
     """Unsafely passes a file descriptor as an argument to the syscall.
 

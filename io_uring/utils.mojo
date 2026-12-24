@@ -18,10 +18,10 @@ def _atomic_load[
 def _atomic_store[
     type: DType, //
 ](ptr: Pointer[Scalar[type], MutUntrackedOrigin], rhs: Scalar[type]):
-    Atomic[Scalar[type]].store[ordering=AtomicOrdering.RELEASE](ptr, rhs)
+    Atomic[Scalar[type]].store[ordering=AtomicOrdering.release](ptr, rhs)
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _next_power_of_two(value: UInt32) -> UInt32:
     """Returns the smallest power of two greater than or equal
     to the input value.
@@ -43,7 +43,7 @@ def _next_power_of_two(value: UInt32) -> UInt32:
     return _one_less_than_next_power_of_two(value) + 1
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _one_less_than_next_power_of_two(value: UInt32) -> UInt32:
     """Returns one less than the next power of two.
 
@@ -66,10 +66,10 @@ def _one_less_than_next_power_of_two(value: UInt32) -> UInt32:
     # (such as Intel pre-Haswell) have more efficient ctlz
     # intrinsics when the argument is non-zero.
     var z = llvm_intrinsic["llvm.ctlz", UInt32, has_side_effect=False](p, True)
-    return UInt32.MAX >> z
+    return UInt32.max >> z
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _add_with_overflow(lhs: UInt32, rhs: UInt32) -> _AddOverflowResult:
     """Computes `lhs + rhs` and a `Bool` indicating overflow.
 
@@ -87,7 +87,7 @@ def _add_with_overflow(lhs: UInt32, rhs: UInt32) -> _AddOverflowResult:
     ](lhs, rhs)
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def _checked_add(lhs: UInt32, rhs: UInt32) raises -> UInt32:
     """Computes `lhs + rhs`.
 

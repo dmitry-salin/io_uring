@@ -22,7 +22,7 @@ from mojix.utils import _size_eq
 from std.memory import Pointer
 
 
-@always_inline
+@inline(.always)
 def _nop_data[
     type: SQE, origin: MutOrigin
 ](ref[origin] sqe: Sqe[type]) -> ref[origin] Sqe[type]:
@@ -31,7 +31,7 @@ def _nop_data[
     return sqe
 
 
-@always_inline
+@inline(.always)
 def _prep_rw[
     Fd: IoUringFileDescriptor
 ](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, len: UInt32):
@@ -53,7 +53,7 @@ def _prep_rw[
         sqe._big_sqe = sqe.Array(0)
 
 
-@always_inline
+@inline(.always)
 def _prep_addr[
     Fd: IoUringFileDescriptor
 ](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, addr_len: UInt64):
@@ -97,14 +97,14 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor
     ](out self, ref[Self.origin] sqe: Sqe[Self.type], fd: Fd):
         _prep_addr(sqe, IoUringOp.ACCEPT, fd, 0, 0)
         self.sqe = Pointer(to=sqe)
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
         Addr: SocketAddrMut,
@@ -121,7 +121,7 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
             unsafe_addr.len_unsafe_ptr(),
         )
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -140,22 +140,22 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def socket_flags(var self, flags: SocketFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value
@@ -169,7 +169,7 @@ struct Connect[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor, Addr: SocketAddr
     ](
@@ -188,17 +188,17 @@ struct Connect[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
@@ -217,7 +217,7 @@ struct Nop[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, ref[Self.origin] sqe: Sqe[Self.type]):
         _prep_rw(
             sqe,
@@ -228,17 +228,17 @@ struct Nop[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
@@ -251,7 +251,7 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -270,38 +270,38 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def ioprio(var self, value: UInt16) -> Self:
         self.sqe[].ioprio = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def offset(var self, value: UInt64) -> Self:
         self.sqe[].off_or_addr2_or_cmd_op = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def rw_flags(var self, flags: ReadWriteFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def buf_group(var self, value: UInt16) -> Self:
         self.sqe[].buf_index_or_buf_group = value
         return self^
@@ -314,7 +314,7 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -333,28 +333,28 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def recv_flags(var self, flags: RecvFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def buf_group(var self, value: UInt16) -> Self:
         self.sqe[].buf_index_or_buf_group = value
         return self^
@@ -367,7 +367,7 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -386,22 +386,22 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value
@@ -415,7 +415,7 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -434,33 +434,33 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def buf_index(var self, value: UInt16) -> Self:
         self.sqe[].buf_index_or_buf_group = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def send_flags(var self, flags: IoUringSendFlags) -> Self:
         _size_eq[type_of(flags), UInt16]()
         self.sqe[].ioprio = flags.value
@@ -474,7 +474,7 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: IoUringFileDescriptor,
     ](
@@ -493,32 +493,32 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
         self.sqe[].personality = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
         self.sqe[].flags |= flags
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def ioprio(var self, value: UInt16) -> Self:
         self.sqe[].ioprio = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def offset(var self, value: UInt64) -> Self:
         self.sqe[].off_or_addr2_or_cmd_op = value
         return self^
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def rw_flags(var self, flags: ReadWriteFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
         self.sqe[].op_flags = flags.value

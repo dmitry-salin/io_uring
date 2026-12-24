@@ -16,7 +16,7 @@ def check_reads(
     assert_equal(first, [UInt8(97), 98])
     assert_equal(last, [UInt8(101), 102])
     assert_equal(reader.read_exact_at(file, 1, 3), [UInt8(98), 99, 100])
-    assert_equal(len(reader.read_exact_at(file, Int64.MAX, 0)), 0)
+    assert_equal(len(reader.read_exact_at(file, Int64.max, 0)), 0)
     assert_equal(len(reader.read_many_exact_at(file, [])), 0)
 
     var ranges = List[FileRange]()
@@ -54,11 +54,11 @@ def check_reads(
     with assert_raises(contains="offset 0, length -1"):
         _ = reader.read_exact_at(file, 0, -1)
     with assert_raises(contains="end offset overflows"):
-        _ = reader.read_exact_at(file, Int64.MAX, 1)
+        _ = reader.read_exact_at(file, Int64.max, 1)
     # Must reject the entire batch before allocating the first buffer.
     with assert_raises(contains="total batch length overflows"):
         _ = reader.read_many_exact_at(
-            file, [FileRange(0, Int.MAX), FileRange(0, 1)]
+            file, [FileRange(0, Int.max), FileRange(0, 1)]
         )
     assert_equal(file.seek(0, 1), 3)
     assert_equal(file.read_bytes(1), [UInt8(100)])
@@ -72,7 +72,7 @@ def check_chunk_boundary(mut reader: PositionedReader, path: String) raises:
     writer.write("x")
     _ = writer.seek(chunk)
     writer.write("AB")
-    writer.close()
+    writer^.close()
     var file = open(path, "r")
     var bytes = reader.read_exact_at(file, 1, chunk + 1)
     assert_equal(len(bytes), chunk + 1)
@@ -87,7 +87,7 @@ def main() raises:
     try:
         var writer = open(path, "w")
         writer.write("abcdef")
-        writer.close()
+        writer^.close()
         var file = open(path, "r")
         var sync = PositionedReader.synchronous()
         check_reads(sync, file, path)

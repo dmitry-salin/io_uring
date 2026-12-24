@@ -13,7 +13,7 @@ from linux_raw.utils import DTypeArray
 from std.memory import Pointer
 
 
-@always_inline
+@inline(.always)
 def io_uring_setup[
     is_registered: Bool
 ](sq_entries: UInt32, mut params: IoUringParams) raises -> OwnedFd[
@@ -48,7 +48,7 @@ def io_uring_setup[
     )
 
 
-@always_inline
+@inline(.always)
 def io_uring_register[
     Fd: IoUringFileDescriptor
 ](fd: Fd, arg: RegisterArg) raises -> UInt32:
@@ -77,7 +77,7 @@ def io_uring_register[
     return unsafe_decode_result[DType.uint32](res)
 
 
-@always_inline
+@inline(.always)
 def io_uring_enter[
     Fd: IoUringFileDescriptor
 ](
@@ -146,7 +146,7 @@ struct IoUringParams(Defaultable, ImplicitlyCopyable, Movable):
     var sq_off: io_sqring_offsets
     var cq_off: io_cqring_offsets
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.sq_entries = 0
         self.cq_entries = 0
@@ -185,7 +185,7 @@ struct SQE(TrivialRegisterPassable):
     var array_size: Int
     var setup_flags: IoUringSetupFlags
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         *,
@@ -201,7 +201,7 @@ struct SQE(TrivialRegisterPassable):
         self.array_size = array_size
         self.setup_flags = setup_flags
 
-    @always_inline
+    @inline(.always)
     def __is__(self, rhs: Self) -> Bool:
         """Defines whether one SQE has the same identity as another.
 
@@ -257,7 +257,7 @@ struct CQE(TrivialRegisterPassable):
     """
     var setup_flags: IoUringSetupFlags
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         *,
@@ -275,7 +275,7 @@ struct CQE(TrivialRegisterPassable):
         self.rings_size = rings_size
         self.setup_flags = setup_flags
 
-    @always_inline
+    @inline(.always)
     def __is__(self, rhs: Self) -> Bool:
         """Defines whether one CQE has the same identity as another.
 
@@ -299,7 +299,7 @@ struct addr3_struct(Defaultable, ImplicitlyCopyable, Movable):
     var addr3: UInt64
     var __pad2: DTypeArray[DType.uint64, 1]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.addr3 = 0
         self.__pad2 = DTypeArray[DType.uint64, 1]()
@@ -326,11 +326,11 @@ struct Sqe[type: SQE](ImplicitlyCopyable, Movable):
     var addr3_or_optval_or_cmd: addr3_struct
     var _big_sqe: Self.Array
 
-    @always_inline
+    @inline(.always)
     def cmd(
         mut self,
     ) -> ref[origin_of(self)] DTypeArray[DType.uint8, 80]:
-        # Mojo 1.2 cannot prove the custom identity comparison in a where clause.
+        # Only the extended layout has room for the full command.
         comptime assert Self.type is SQE128, "cmd() requires SQE128"
         # The command spans both addr3_or_optval_or_cmd and _big_sqe.
         var base = Pointer(to=self).unsafe_bitcast[UInt8]()
@@ -348,7 +348,7 @@ struct Cqe[type: CQE](ImplicitlyCopyable, Movable):
     var flags: IoUringCqeFlags
     var _big_cqe: DTypeArray[DType.uint64, Self.type.array_size]
 
-    @always_inline
+    @inline(.always)
     def cmd(
         self,
     ) -> ref[origin_of(self._big_cqe)] type_of(self._big_cqe):
@@ -381,16 +381,16 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __eq__(self, rhs: Self) -> Bool:
         """Compares one IoUringSetupFlags to another for equality.
 
@@ -402,7 +402,7 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value == rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __ne__(self, rhs: Self) -> Bool:
         """Compares one IoUringSetupFlags to another for inequality.
 
@@ -414,7 +414,7 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value != rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -426,7 +426,7 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value | rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __ior__(mut self, rhs: Self):
         """Computes `self | rhs` and saves the result in self.
 
@@ -435,7 +435,7 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         self = self | rhs
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __and__(self, rhs: Self) -> Self:
         """Returns `self & rhs`.
 
@@ -447,7 +447,7 @@ struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value & rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __bool__(self) -> Bool:
         """Converts this flags to Bool.
 
@@ -475,16 +475,16 @@ struct IoUringFeatureFlags(Boolable, Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __and__(self, rhs: Self) -> Self:
         """Returns `self & rhs`.
 
@@ -496,7 +496,7 @@ struct IoUringFeatureFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value & rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __bool__(self) -> Bool:
         """Converts this flags to Bool.
 
@@ -554,7 +554,7 @@ struct IoUringRegisterOp(TrivialRegisterPassable):
 
     var id: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: UInt32):
         self.id = unsafe_id
 
@@ -566,11 +566,11 @@ struct IoUringRegisterFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
@@ -583,7 +583,7 @@ struct IoUringSqFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
@@ -597,16 +597,16 @@ struct IoUringEnterFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -618,7 +618,7 @@ struct IoUringEnterFlags(Defaultable, TrivialRegisterPassable):
         """
         return self.value | rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __ior__(mut self, rhs: Self):
         """Computes `self | rhs` and saves the result in self.
 
@@ -639,16 +639,16 @@ struct IoUringSqeFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt8
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt8):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -660,7 +660,7 @@ struct IoUringSqeFlags(Defaultable, TrivialRegisterPassable):
         """
         return self.value | rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __ior__(mut self, rhs: Self):
         """Computes `self | rhs` and saves the result in self.
 
@@ -678,16 +678,16 @@ struct IoUringCqeFlags(Boolable, Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __and__(self, rhs: Self) -> Self:
         """Returns `self & rhs`.
 
@@ -699,7 +699,7 @@ struct IoUringCqeFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value & rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __bool__(self) -> Bool:
         """Converts this flags to Bool.
 
@@ -708,7 +708,7 @@ struct IoUringCqeFlags(Boolable, Defaultable, TrivialRegisterPassable):
         """
         return self.value != 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __rshift__(self, rhs: Int) -> Self:
         """Returns `self >> rhs`.
 
@@ -774,7 +774,7 @@ struct IoUringOp(TrivialRegisterPassable):
 
     var id: UInt8
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: UInt8):
         self.id = unsafe_id
 
@@ -784,11 +784,11 @@ struct IoUringFsyncFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
@@ -800,7 +800,7 @@ struct IoUringMsgRingCmds(TrivialRegisterPassable):
 
     var id: UInt64
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: UInt64):
         self.id = unsafe_id
 
@@ -813,11 +813,11 @@ struct IoUringPollFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt32
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt32):
         self.value = value
@@ -830,11 +830,11 @@ struct IoUringSendFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt16
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt16):
         self.value = value
@@ -847,11 +847,11 @@ struct IoUringRecvFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt16
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt16):
         self.value = value
@@ -862,11 +862,11 @@ struct IoUringAcceptFlags(Defaultable, TrivialRegisterPassable):
 
     var value: UInt16
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: UInt16):
         self.value = value
@@ -884,7 +884,7 @@ struct EnterArg[size: UInt, flags: IoUringEnterFlags, origin: ImmOrigin](
 
     var arg_unsafe_ptr: UInt
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, arg_unsafe_ptr: UInt):
         self.arg_unsafe_ptr = arg_unsafe_ptr
 
@@ -900,7 +900,7 @@ struct IoUringGetEventsArg(Defaultable, ImplicitlyCopyable, Movable):
     var pad: UInt32
     var ts: UInt64
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.sigmask = 0
         self.sigmask_sz = 0
@@ -925,7 +925,7 @@ struct RegisterArg[origin: MutOrigin](TrivialRegisterPassable):
     var nr_args: UInt32
     """The number of resources for registration/deregistration."""
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         *,
@@ -951,13 +951,13 @@ struct IoUringRsrcUpdate(AsRegisterArg, Defaultable, TrivialRegisterPassable):
     var resv: UInt32
     var data: UInt64
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.offset = 0
         self.resv = 0
         self.data = 0
 
-    @always_inline
+    @inline(.always)
     def as_register_arg[
         origin: MutOrigin
     ](ref[origin] self, *, unsafe_opcode: IoUringRegisterOp) -> RegisterArg[
@@ -978,7 +978,7 @@ struct IoUringBufReg(AsRegisterArg, Defaultable, ImplicitlyCopyable, Movable):
     var pad: UInt16
     var resv: DTypeArray[DType.uint64, 3]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.ring_addr = 0
         self.ring_entries = 0
@@ -986,7 +986,7 @@ struct IoUringBufReg(AsRegisterArg, Defaultable, ImplicitlyCopyable, Movable):
         self.pad = 0
         self.resv = DTypeArray[DType.uint64, 3]()
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, bgid: UInt16):
         self.ring_addr = 0
         self.ring_entries = 0
@@ -994,7 +994,7 @@ struct IoUringBufReg(AsRegisterArg, Defaultable, ImplicitlyCopyable, Movable):
         self.pad = 0
         self.resv = DTypeArray[DType.uint64, 3]()
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self, *, ring_addr: UInt64, ring_entries: UInt32, bgid: UInt16
     ):
@@ -1004,7 +1004,7 @@ struct IoUringBufReg(AsRegisterArg, Defaultable, ImplicitlyCopyable, Movable):
         self.pad = 0
         self.resv = DTypeArray[DType.uint64, 3]()
 
-    @always_inline
+    @inline(.always)
     def as_register_arg[
         origin: MutOrigin
     ](ref[origin] self, *, unsafe_opcode: IoUringRegisterOp) -> RegisterArg[

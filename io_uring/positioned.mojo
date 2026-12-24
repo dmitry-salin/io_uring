@@ -182,9 +182,9 @@ struct PositionedReader(Movable):
         for request in requests:
             if request.offset < 0 or request.length < 0:
                 raise request._error("negative offset or length")
-            if Int64(request.length) > Int64.MAX - request.offset:
+            if Int64(request.length) > Int64.max - request.offset:
                 raise request._error("end offset overflows Int64")
-            if request.length > Int.MAX - total:
+            if request.length > Int.max - total:
                 raise request._error("total batch length overflows Int")
             total += request.length
 
@@ -195,8 +195,8 @@ struct PositionedReader(Movable):
         var buffers = List[List[UInt8]](
             length=len(requests), fill_with=allocate
         )
-        var fd = Fd[origin_of(file)](unsafe_fd=RawFileDescriptor(file).value)
-        if case .Some(ref ring) = self._ring:
+        var fd = Fd[origin_of(file)](unsafe_fd=RawFileDescriptor(file)._raw())
+        if case .some(ref ring) = self._ring:
             _ring_exact(ring, fd, requests, buffers)
         else:
             for i in range(len(requests)):

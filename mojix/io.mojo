@@ -13,7 +13,7 @@ struct ReadWriteFlags(TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value

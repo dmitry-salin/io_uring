@@ -34,7 +34,7 @@ var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
 ```
 
 A single read returns an owned `List[UInt8]` that a parser can take as `bytes^`.
-A batch returns an owned `List[List[UInt8]]` in request order. Mojo 1.2's
+A batch returns an owned `List[List[UInt8]]` in request order.
 `ref [magic, tail]` borrows the two buffers for inspection. Keep the outer
 list and use `pop()` to move a buffer out. Overlapping and duplicate ranges
 have independent buffers. Both calls preserve the file cursor.
@@ -68,7 +68,7 @@ pixi run mojo run -I ../io_uring/build -I src tests/inspect_footer.mojo input.pa
 ```
 
 The [Pyroquet consumer diff](examples/pyroquet.patch) applies to commit
-`952c2ba` with `git apply ../io_uring/examples/pyroquet.patch` from that
+`3e8b352` with `git apply ../io_uring/examples/pyroquet.patch` from that
 checkout. It includes the footer changes above and a page-header integration.
 The column cursor reuses one reader for bounded header lookahead, then seeks
 to the parsed payload offset so the next sequential payload read starts at
@@ -122,11 +122,12 @@ operation, keep the buffer alive until the kernel finishes using it.
 
 ## Build and test
 
-This port targets Mojo 1.2.0 on x86-64 Linux. Install Pixi and run:
+This port targets Mojo 1.3.0 on x86-64 Linux. Install Pixi and run:
 
 ```sh
 pixi run build
 pixi run test
+pixi run --locked test-package
 ```
 
 The build writes three precompiled packages to `build/`. Pass `-I build` to

@@ -135,7 +135,7 @@ comptime __kernel_sa_family_t = c_ushort
 struct in_addr(TrivialRegisterPassable):
     var s_addr: __be32
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, s_addr: __be32 = 0):
         self.s_addr = s_addr
 
@@ -146,7 +146,7 @@ struct sockaddr_in(TrivialRegisterPassable):
     var sin_addr: in_addr
     var __pad: DTypeArray[DType.uint8, 8]
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.sin_family = 0
         self.sin_port = 0

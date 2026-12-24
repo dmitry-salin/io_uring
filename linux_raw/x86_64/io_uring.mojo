@@ -178,7 +178,7 @@ struct io_sqring_offsets(Defaultable, ImplicitlyCopyable, Movable):
     var resv1: UInt32
     var user_addr: UInt64
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.head = 0
         self.tail = 0
@@ -202,7 +202,7 @@ struct io_cqring_offsets(Defaultable, ImplicitlyCopyable, Movable):
     var resv1: UInt32
     var user_addr: UInt64
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.head = 0
         self.tail = 0
@@ -221,7 +221,7 @@ struct io_uring_buf(Defaultable, ImplicitlyCopyable, Movable):
     var bid: UInt16
     var resv: UInt16
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         self.addr = 0
         self.len = 0

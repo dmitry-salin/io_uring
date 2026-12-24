@@ -1,4 +1,4 @@
-from std.io.file import FileHandle
+from std.io import FileHandle, RawFileDescriptor
 from std.memory import Pointer
 from std.tempfile import TemporaryDirectory
 from std.testing import assert_equal
@@ -9,7 +9,7 @@ from mojix.fd import Fd
 
 
 def check_reads(mut file: FileHandle, mut first: Int8, mut last: Int16) raises:
-    var fd = Fd(unsafe_fd=Int32(file.handle))
+    var fd = Fd(unsafe_fd=RawFileDescriptor(file)._raw())
     var ring = IoUring[](sq_entries=4)
     var sq = ring.sq()
     # The first request spans EOF. Its unused byte should remain zero.

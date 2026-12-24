@@ -8,7 +8,7 @@ from std.sys.info import is_64bit
 from std.memory import Pointer
 
 
-@always_inline
+@inline(.always)
 def mmap[
     Fd: FileDescriptor
 ](
@@ -44,7 +44,7 @@ def mmap[
     comptime assert is_64bit()
 
     var address: UInt = 0
-    if case .Some(ptr) = unsafe_ptr:
+    if case .some(ptr) = unsafe_ptr:
         address = UInt(Int(ptr))
     var res = syscall[__NR_mmap, Pointer[c_void, MutUntrackedOrigin]](
         address, len, prot, flags, fd.fd(), offset
@@ -53,7 +53,7 @@ def mmap[
     return res
 
 
-@always_inline
+@inline(.always)
 def mmap_anonymous(
     *,
     unsafe_ptr: Optional[Pointer[c_void, MutUntrackedOrigin]],
@@ -82,7 +82,7 @@ def mmap_anonymous(
     comptime assert is_64bit()
 
     var address: UInt = 0
-    if case .Some(ptr) = unsafe_ptr:
+    if case .some(ptr) = unsafe_ptr:
         address = UInt(Int(ptr))
     var res = syscall[__NR_mmap, Pointer[c_void, MutUntrackedOrigin]](
         address, len, prot, flags | MapFlags(MAP_ANONYMOUS), NoFd, 0
@@ -91,7 +91,7 @@ def mmap_anonymous(
     return res
 
 
-@always_inline
+@inline(.always)
 def munmap(
     *, unsafe_ptr: Pointer[c_void, MutUntrackedOrigin], len: UInt
 ) raises:
@@ -114,7 +114,7 @@ def munmap(
     unsafe_decode_none(res)
 
 
-@always_inline
+@inline(.always)
 def madvise(
     *,
     unsafe_ptr: Pointer[c_void, MutUntrackedOrigin],
@@ -165,16 +165,16 @@ struct MapFlags(Defaultable, TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -186,7 +186,7 @@ struct MapFlags(Defaultable, TrivialRegisterPassable):
         """
         return self.value | rhs.value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __ior__(mut self, rhs: Self):
         """Computes `self | rhs` and saves the result in self.
 
@@ -206,16 +206,16 @@ struct ProtFlags(Defaultable, TrivialRegisterPassable):
 
     var value: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self):
         self.value = 0
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @implicit
     def __init__(out self, value: c_uint):
         self.value = value
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __or__(self, rhs: Self) -> Self:
         """Returns `self | rhs`.
 
@@ -259,6 +259,6 @@ struct Advice(TrivialRegisterPassable):
 
     var id: c_uint
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __init__(out self, *, unsafe_id: c_uint):
         self.id = unsafe_id

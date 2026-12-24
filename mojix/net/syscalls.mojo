@@ -15,7 +15,7 @@ from linux_raw.x86_64.general import __NR_socket, __NR_bind, __NR_listen
 from linux_raw.x86_64.syscall import syscall
 
 
-@always_inline
+@inline(.always)
 def _socket(
     domain: AddrFamily,
     type: SocketType,
@@ -33,7 +33,7 @@ def _socket(
     return OwnedFd[False](unsafe_fd=unsafe_decode_result[DType.int32](res))
 
 
-@always_inline
+@inline(.always)
 def _bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
     comptime assert is_x86_64()
 
@@ -43,7 +43,7 @@ def _bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
     unsafe_decode_none(res)
 
 
-@always_inline
+@inline(.always)
 def _listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises:
     comptime assert is_x86_64()
     _size_eq[Backlog, c_int]()

@@ -10,8 +10,8 @@ def main() raises:
     ref sqe = mem.unsafe_mut_ptr[Sqe[SQE128]]()[]
     ref cmd = sqe.cmd()
     cmd = DTypeArray[DType.uint8, 80](255)
-    assert_equal(sqe.addr3_or_optval_or_cmd.addr3, UInt64.MAX)
-    assert_equal(sqe.addr3_or_optval_or_cmd.__pad2[0], UInt64.MAX)
+    assert_equal(sqe.addr3_or_optval_or_cmd.addr3, UInt64.max)
+    assert_equal(sqe.addr3_or_optval_or_cmd.__pad2[0], UInt64.max)
     assert_equal(sqe._big_sqe[0], 255)
     assert_equal(sqe._big_sqe[63], 255)
 

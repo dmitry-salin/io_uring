@@ -32,7 +32,7 @@ struct Region(Movable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__[
         Fd: FileDescriptor
     ](out self, *, fd: Fd, offset: UInt64, len: UInt) raises:
@@ -47,7 +47,7 @@ struct Region(Movable):
         debug_assert(Int(self.ptr) != 0, "null pointer")
         self.len = len
 
-    @always_inline
+    @inline(.always)
     def __init__[
         is_shared: Bool = True
     ](out self, *, len: UInt, flags: MapFlags) raises:
@@ -62,14 +62,14 @@ struct Region(Movable):
         debug_assert(Int(self.ptr) != 0, "null pointer")
         self.len = len
 
-    @always_inline
+    @inline(.always)
     def __deinit__(deinit self):
         try:
             munmap(unsafe_ptr=self.ptr, len=self.len)
         except:
             pass
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing Region into a new one.
 
@@ -83,7 +83,7 @@ struct Region(Movable):
     # Factory methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     @staticmethod
     def private(out self: Self, *, len: UInt, flags: MapFlags) raises:
         self = Self.__init__[is_shared=False](len=len, flags=flags)
@@ -92,11 +92,11 @@ struct Region(Movable):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def dontfork(self) raises:
         madvise(unsafe_ptr=self.ptr, len=self.len, advice=Advice.DONTFORK)
 
-    @always_inline
+    @inline(.always)
     def unsafe_ptr[
         T: AnyType
     ](self, *, offset: UInt32, count: UInt32) raises -> Pointer[
@@ -114,11 +114,11 @@ struct Region(Movable):
             raise "region is not properly aligned"
         return ptr.unsafe_bitcast[T]()
 
-    @always_inline
+    @inline(.always)
     def unsafe_ptr(self) -> Pointer[c_void, MutUntrackedOrigin]:
         return self.ptr
 
-    @always_inline
+    @inline(.always)
     def unsafe_mut_ptr[T: AnyType](mut self) -> Pointer[T, origin_of(self)]:
         """Returns a mutable pointer to the region memory.
 
@@ -131,7 +131,7 @@ struct Region(Movable):
         )
         return p8.unsafe_bitcast[T]()
 
-    @always_inline
+    @inline(.always)
     def addr(self) -> UInt64:
         return UInt64(Int(self.ptr))
 
@@ -144,7 +144,7 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, var sqes_mem: Region, var sq_cq_mem: Region):
         self.sqes_mem = sqes_mem^
         self.sq_cq_mem = sq_cq_mem^
@@ -192,7 +192,7 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
         params.cq_off.user_addr = self.sq_cq_mem.addr()
         params.sq_off.user_addr = self.sqes_mem.addr()
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing MemoryMapping into a new one.
 
@@ -206,7 +206,7 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def dontfork(self) raises:
         self.sqes_mem.dontfork()
         self.sq_cq_mem.dontfork()

@@ -30,7 +30,7 @@ struct BufRing:
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         io_uring: IoUring,
@@ -85,7 +85,7 @@ struct BufRing:
         for i in range(entries):
             self_ptr.unsafe_recycle[init=True](index=UInt16(i))
 
-    @always_inline
+    @inline(.always)
     def unsafe_unregister(var self, io_uring: IoUring) raises:
         var reg = IoUringBufReg(
             ring_addr=0,
@@ -99,7 +99,7 @@ struct BufRing:
         )
         debug_assert(res == 0, "failed to unregister buffer ring")
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing BufRing into a new one.
 
@@ -119,7 +119,7 @@ struct BufRing:
     # Operator dunders
     # ===------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def __getitem__(mut self) -> BufRingPtr[origin_of(self)]:
         """Enable subscript syntax `buf_ring[]` for mutable access to the buffer ring.
 
@@ -132,11 +132,11 @@ struct BufRing:
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def sync_tail(self):
         _atomic_store(self._tail_ptr, self._tail)
 
-    @always_inline
+    @inline(.always)
     @staticmethod
     def flags_to_index(flags: IoUringCqeFlags) -> UInt16:
         comptime assert (
@@ -154,11 +154,11 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     # ===------------------------------------------------------------------=== #
 
     @implicit
-    @always_inline
+    @inline(.always)
     def __init__(out self, ref[Self.ring_origin] ring: BufRing):
         self._ring = Pointer(to=ring)
 
-    @always_inline
+    @inline(.always)
     def __deinit__(deinit self):
         self._ring[].sync_tail()
 
@@ -166,7 +166,7 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     # Methods
     # ===-------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def unsafe_buf[
         buf_origin: MutOrigin
     ](ref[buf_origin] self, *, index: UInt16, len: UInt32) -> Buf[
@@ -186,7 +186,7 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
             ring_ptr=Pointer(to=self),
         )
 
-    @always_inline
+    @inline(.always)
     def unsafe_buf[
         buf_origin: MutOrigin
     ](ref[buf_origin] self, *, flags: IoUringCqeFlags, len: UInt32) -> Buf[
@@ -194,7 +194,7 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     ]:
         return self.unsafe_buf(index=BufRing.flags_to_index(flags), len=len)
 
-    @always_inline
+    @inline(.always)
     def unsafe_recycle[*, init: Bool = False](mut self, *, index: UInt16):
         var slot = (
             self._ring[]
@@ -214,7 +214,7 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
 
         self._ring[]._tail += 1
 
-    @always_inline
+    @inline(.always)
     def unsafe_recycle(mut self, *, flags: IoUringCqeFlags):
         self.unsafe_recycle(index=BufRing.flags_to_index(flags))
 
@@ -231,7 +231,7 @@ struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
     # Life cycle methods
     # ===------------------------------------------------------------------=== #
 
-    @always_inline
+    @inline(.always)
     def __init__(
         out self,
         *,
@@ -245,15 +245,15 @@ struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
         self.index = index
         self._ring_ptr = ring_ptr
 
-    @always_inline
+    @inline(.always)
     def __deinit__(deinit self):
         self._ring_ptr[].unsafe_recycle(index=self.index)
 
-    @always_inline
+    @inline(.always)
     def __len__(self) -> Int:
         return Int(self._len)
 
-    @always_inline
+    @inline(.always)
     def data[o: Origin](ref[o] self) -> Span[UInt8, o]:
         """Borrow the completed bytes until this buffer is consumed or recycled.
         """
@@ -263,6 +263,6 @@ struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
         )
         return Span(unsafe_ptr=ptr, length=len(self))
 
-    @always_inline
+    @inline(.always)
     def into_index(deinit self) -> UInt16:
         return self.index

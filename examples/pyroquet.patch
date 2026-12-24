@@ -1,15 +1,15 @@
-diff --git a/README.md b/README.md
-index e0b26f8..251569f 100644
---- a/README.md
-+++ b/README.md
-@@ -30,6 +30,24 @@ The release workflow builds a Conda package and attaches it to a draft GitHub
+diff --git i/README.md w/README.md
+index 21f6d9d..ff09b2d 100644
+--- i/README.md
++++ w/README.md
+@@ -36,6 +36,24 @@ The release workflow builds a Conda package and attaches it to a draft GitHub
  release after qualification. See [building and distribution](docs/distribution.md)
  for dependency pins and using the precompiled library.
  
 +### Local positioned-reader dependency
 +
 +For the positioned-reader integration, build the sibling `io_uring` checkout with
-+its pinned Mojo 1.2.0 environment. From the Pyroquet root, run this once after
++its pinned Mojo 1.3.0 environment. From the Pyroquet root, run this once after
 +installing the Pixi environment, before building Pyroquet:
 +
 +```sh
@@ -27,10 +27,10 @@ index e0b26f8..251569f 100644
  ## Load, edit and save a column
  
  Suppose `input.parquet` has a FLOAT64 column named `value`. This program fills its
-diff --git a/src/pyroquet/format/footer.mojo b/src/pyroquet/format/footer.mojo
-index 3d00399..407d616 100644
---- a/src/pyroquet/format/footer.mojo
-+++ b/src/pyroquet/format/footer.mojo
+diff --git i/src/pyroquet/format/footer.mojo w/src/pyroquet/format/footer.mojo
+index d5169f0..96e31e3 100644
+--- i/src/pyroquet/format/footer.mojo
++++ w/src/pyroquet/format/footer.mojo
 @@ -5,6 +5,7 @@ pyroquet.format.inspect_metadata for schema semantics and file-range validation.
  """
  
@@ -41,7 +41,7 @@ index 3d00399..407d616 100644
      CompactLimits,
 @@ -143,12 +144,12 @@ def _read_footer_bytes_from_file(
      var size = file.seek(0, 2)
-     if size < 12 or size > UInt64(Int.MAX):
+     if size < 12 or size > UInt64(Int.max):
          raise Error(path + ": invalid Parquet file size")
 -    _ = file.seek(0)
 -    var magic = file.read_bytes(4)
@@ -71,10 +71,10 @@ index 3d00399..407d616 100644
  
  
  def _read_footer_bytes(
-diff --git a/src/pyroquet/format/pages.mojo b/src/pyroquet/format/pages.mojo
-index 7ad9c07..8caf0d5 100644
---- a/src/pyroquet/format/pages.mojo
-+++ b/src/pyroquet/format/pages.mojo
+diff --git i/src/pyroquet/format/pages.mojo w/src/pyroquet/format/pages.mojo
+index 25016dd..c4b03a0 100644
+--- i/src/pyroquet/format/pages.mojo
++++ w/src/pyroquet/format/pages.mojo
 @@ -5,6 +5,7 @@ verified. V1 and V2 sizes exclude the serialized header. Unknown page types are
  rejected until their corresponding header semantics are supported.
  """
@@ -99,7 +99,7 @@ index 7ad9c07..8caf0d5 100644
 +    limits: PageLimits,
 +) raises -> PageLocation:
      limits.validate()
-     if offset < 4 or chunk_end <= offset or chunk_end > Int64(Int.MAX):
+     if offset < 4 or chunk_end <= offset or chunk_end > Int64(Int.max):
          raise Error("Invalid page/chunk range")
      var count = limits.max_header_bytes
      if Int64(count) > chunk_end - offset:
@@ -115,10 +115,10 @@ index 7ad9c07..8caf0d5 100644
      """
  
 +    var reader: PositionedReader
-     var col: ColumnChunk
-     var offset: Int64
-     var end: Int64
-@@ -298,7 +310,8 @@ struct _ColumnPages(Movable):
+     var codec: Int
+     var expected_first_data: Int64
+     var expected_dictionary: Int64
+@@ -302,7 +314,8 @@ struct _ColumnPages(Movable):
          num_rows: Int64,
          max_repetition: Int,
          limits: PageLimits,
@@ -128,7 +128,7 @@ index 7ad9c07..8caf0d5 100644
          self.offset = col.data_page_offset
          if col.dictionary_page_offset != -1:
              self.offset = col.dictionary_page_offset
-@@ -321,7 +334,9 @@ struct _ColumnPages(Movable):
+@@ -329,7 +342,9 @@ struct _ColumnPages(Movable):
              return None
          if self.page_count >= self.limits.max_pages_per_chunk:
              raise Error("Page count exceeds configured limit")
@@ -139,10 +139,10 @@ index 7ad9c07..8caf0d5 100644
          var h = page.header
          match h.page_type:
              case PageType.DICTIONARY_PAGE:
-diff --git a/tests/test_pages.mojo b/tests/test_pages.mojo
-index 7708ea0..151449f 100644
---- a/tests/test_pages.mojo
-+++ b/tests/test_pages.mojo
+diff --git i/tests/test_pages.mojo w/tests/test_pages.mojo
+index 887c6ef..34dbd57 100644
+--- i/tests/test_pages.mojo
++++ w/tests/test_pages.mojo
 @@ -6,7 +6,8 @@ from std.testing import (
      assert_raises,
      TestSuite,
@@ -166,7 +166,7 @@ index 7708ea0..151449f 100644
 +        writer.write("PAR1")
 +        writer.write_bytes(bytes)
 +        writer.write_bytes(payload)
-+        writer.close()
++        writer^.close()
 +        var file = open(path, "r")
 +        var page = read_page_header(
 +            file, 4, Int64(4 + len(bytes) + len(payload))

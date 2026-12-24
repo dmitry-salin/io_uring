@@ -112,7 +112,7 @@ struct IoUring[
         self.mem^.__deinit__()
         self.fd^.__deinit__()
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, deinit move: Self):
         """Moves data of an existing IoUring into a new one.
 
@@ -168,7 +168,7 @@ struct IoUring[
             )
         return flags | required
 
-    @always_inline
+    @inline(.always)
     def sq(
         mut self,
     ) -> SqPtr[Self.sqe, Self.polling, origin_of(self._sq)]:
@@ -176,22 +176,22 @@ struct IoUring[
         self.sync_sq_head()
         return self.unsynced_sq()
 
-    @always_inline
+    @inline(.always)
     def unsynced_sq(
         mut self,
     ) -> SqPtr[Self.sqe, Self.polling, origin_of(self._sq)]:
         """Returns the submission queue using its last observed kernel head."""
         return self._sq
 
-    @always_inline
+    @inline(.always)
     def sync_sq_head(mut self):
         self._sq.sync_head()
 
-    @always_inline
+    @inline(.always)
     def submit_and_wait(mut self, *, wait_nr: UInt32) raises -> UInt32:
         return self.submit_and_wait(wait_nr=wait_nr, arg=NO_ENTER_ARG)
 
-    @always_inline
+    @inline(.always)
     def submit_and_wait(
         mut self, *, wait_nr: UInt32, arg: EnterArg
     ) raises -> UInt32:
@@ -211,7 +211,7 @@ struct IoUring[
 
         return submitted
 
-    @always_inline
+    @inline(.always)
     def sq_needs_enter(
         self, submitted: UInt32, mut flags: IoUringEnterFlags
     ) -> Bool:
@@ -231,20 +231,20 @@ struct IoUring[
 
         return False
 
-    @always_inline
+    @inline(.always)
     def cq(
         mut self, *, wait_nr: UInt32
     ) raises -> CqPtr[Self.cqe, origin_of(self._cq)]:
         return self.cq(wait_nr=wait_nr, arg=NO_ENTER_ARG)
 
-    @always_inline
+    @inline(.always)
     def cq(
         mut self, *, wait_nr: UInt32, arg: EnterArg
     ) raises -> CqPtr[Self.cqe, origin_of(self._cq)]:
         self.flush_cq(wait_nr, arg)
         return self._cq
 
-    @always_inline
+    @inline(.always)
     def flush_cq(mut self, wait_nr: UInt32, arg: EnterArg) raises:
         self._cq.sync_tail()
         var ready = len(self._cq)
@@ -257,25 +257,25 @@ struct IoUring[
             )
             self._cq.sync_tail()
 
-    @always_inline
+    @inline(.always)
     def cq_needs_flush(self) -> Bool:
         return Bool(
             self._sq.flags()
             & (IoUringSqFlags.CQ_OVERFLOW | IoUringSqFlags.TASKRUN)
         )
 
-    @always_inline
+    @inline(.always)
     def cq_needs_enter(self) -> Bool:
         comptime if Self.polling is IOPOLL:
             return True
         else:
             return self.cq_needs_flush()
 
-    @always_inline
+    @inline(.always)
     def register(self, arg: RegisterArg) raises -> UInt32:
         return io_uring_register(self.fd, arg)
 
-    @always_inline
+    @inline(.always)
     def enter(
         self,
         *,
@@ -292,7 +292,7 @@ struct IoUring[
             arg=arg,
         )
 
-    @always_inline
+    @inline(.always)
     def create_buf_ring(
         self,
         *,
@@ -303,6 +303,6 @@ struct IoUring[
     ) raises:
         ring = BufRing(self, bgid=bgid, entries=entries, entry_size=entry_size)
 
-    @always_inline
+    @inline(.always)
     def unsafe_delete_buf_ring(self, var buf_ring: BufRing) raises:
         buf_ring^.unsafe_unregister(self)

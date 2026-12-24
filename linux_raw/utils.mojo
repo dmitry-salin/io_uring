@@ -2,7 +2,7 @@ from std.sys.info import CompilationTarget, is_64bit
 from std.memory import Pointer
 
 
-@always_inline("nodebug")
+@inline(.nodebug)
 def is_x86_64() -> Bool:
     return CompilationTarget.is_x86() and is_64bit()
 
@@ -29,7 +29,7 @@ struct DTypeArray[
     # Life cycle methods
     # ===------------------------------------------------------------------===#
 
-    @always_inline
+    @inline(.always)
     def __init__(out self):
         """Constructs a default DTypeArray."""
         Self._is_valid()
@@ -37,7 +37,7 @@ struct DTypeArray[
             Scalar[Self.dtype]()
         )
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, unsafe_uninitialized: Bool):
         """Constructs a DTypeArray with uninitialized memory.
         Note that this is highly unsafe and should be used with caution.
@@ -52,7 +52,7 @@ struct DTypeArray[
             value=__mlir_attr[`#kgen.unknown : `, Self.type],
         ]()
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, fill: Scalar[Self.dtype]):
         """Constructs a DTypeArray where each element is the supplied `fill`.
 
@@ -62,7 +62,7 @@ struct DTypeArray[
         Self._is_valid()
         self.array = __mlir_op.`pop.array.repeat`[_type=Self.type](fill)
 
-    @always_inline
+    @inline(.always)
     def __init__(out self, *, other: Self):
         """Explicitly copy constructs a DTypeArray.
 
@@ -71,14 +71,14 @@ struct DTypeArray[
         """
         self.array = other.array
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @staticmethod
     def _non_zero_size():
         comptime assert (
             Self.size > 0
         ), "the number of elements in an initialized `DTypeArray` must be > 0"
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     @staticmethod
     def _is_valid():
         Self._non_zero_size()
@@ -87,7 +87,7 @@ struct DTypeArray[
     # Operator dunders
     # ===------------------------------------------------------------------===#
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __getitem__[idx: UInt](self) -> Scalar[Self.dtype]:
         """Get the element at the given index.
 
@@ -105,7 +105,7 @@ struct DTypeArray[
             index=idx.__mlir_index__(),
         ](self.array)
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __getitem__(ref self, idx: UInt) -> Scalar[Self.dtype]:
         """Get the element at the given index.
 
@@ -125,7 +125,7 @@ struct DTypeArray[
     # Trait implementations
     # ===------------------------------------------------------------------=== #
 
-    @always_inline("nodebug")
+    @inline(.nodebug)
     def __len__(self) -> Int:
         """Returns the length of the array. This is a known constant value.
 
