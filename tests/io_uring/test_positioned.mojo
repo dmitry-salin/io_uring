@@ -64,6 +64,53 @@ def check_reads(
     assert_equal(file.read_bytes(1), [UInt8(100)])
 
 
+def check_into(mut reader: PositionedReader, mut file: FileHandle) raises:
+    _ = file.seek(4)
+    var requests = List[FileRange]()
+    var expected = List[UInt8]()
+    for i in range(103):
+        var pos = (i * 17) % 5
+        var n = i % 3
+        requests.append(FileRange(Int64(pos), n))
+        for j in range(n):
+            expected.append(UInt8(97 + pos + j))
+    var n = len(expected)
+    assert_equal(FileRange.total_bytes(Span(requests)), n)
+    var data = List[UInt8](length=n + 4, fill=37)
+    var dst = Span(data)[2 : 2 + n]
+    # Validate the last range and the full destination before submitting.
+    with assert_raises(contains="Destination length"):
+        reader.read_many_into_at(file, Span(requests), dst[: n - 1])
+    with assert_raises(contains="Destination length"):
+        reader.read_many_into_at(file, Span(requests), Span(data))
+    var saved = requests[101]
+    requests[101] = FileRange(Int64.max, 2)
+    with assert_raises(contains="overflows"):
+        reader.read_many_into_at(file, Span(requests), dst)
+    with assert_raises(contains="negative"):
+        reader.read_into_at(file, -1, dst[:0])
+    for v in data:
+        assert_equal(v, 37)
+    requests[101] = FileRange(5, 2)
+    for _ in range(3):
+        with assert_raises(contains="unexpected EOF after 1 byte"):
+            reader.read_many_into_at(file, Span(requests), dst)
+        reader.read_into_at(file, 2, dst[:4])
+        assert_equal(dst[0], 99)
+        assert_equal(dst[3], 102)
+        # Reuse the same ring through the original owning API.
+        assert_equal(reader.read_exact_at(file, 1, 1), [UInt8(98)])
+    requests[101] = saved
+    reader.read_many_into_at(file, Span(requests), dst)
+    reader.read_into_at(file, Int64.max, dst[:0])
+    reader.read_many_into_at(file, Span(requests)[:0], dst[:0])
+    for i in range(n):
+        assert_equal(dst[i], expected[i])
+    for i in [0, 1, n + 2, n + 3]:
+        assert_equal(data[i], 37)
+    assert_equal(file.seek(0, 1), 4)
+
+
 def check_chunk_boundary(mut reader: PositionedReader, path: String) raises:
     # A marker on each side of the kernel request boundary checks both the
     # destination displacement and the positioned offset on the next request.
@@ -79,6 +126,20 @@ def check_chunk_boundary(mut reader: PositionedReader, path: String) raises:
     assert_equal(bytes[0], 0)
     assert_equal(bytes[chunk - 1], 65)
     assert_equal(bytes[chunk], 66)
+    var flat = List[UInt8](length=chunk + 5, fill=29)
+    var ranges: Array[FileRange, 3] = [
+        FileRange(chunk + 1, 1),
+        FileRange(1, chunk + 1),
+        FileRange(0, 1),
+    ]
+    reader.read_many_into_at(file, Span(ranges), Span(flat)[1 : chunk + 4])
+    assert_equal(flat[0], 29)
+    assert_equal(flat[1], 66)
+    for i in range(len(bytes)):
+        if flat[i + 2] != bytes[i]:
+            raise Error("Bad offset in caller-owned range")
+    assert_equal(flat[chunk + 3], 120)
+    assert_equal(flat[chunk + 4], 29)
 
 
 def main() raises:
@@ -93,6 +154,10 @@ def main() raises:
         check_reads(sync, file, path)
         var ring = PositionedReader(require_ring=True)
         check_reads(ring, file, path)
+        assert_equal(sync.method(), "pread")
+        assert_equal(ring.method(), "uring")
+        check_into(sync, file)
+        check_into(ring, file)
         check_chunk_boundary(sync, path)
         check_chunk_boundary(ring, path)
     finally:

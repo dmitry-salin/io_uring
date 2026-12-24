@@ -51,6 +51,29 @@ ring setup fails. To require real ring I/O in a test or benchmark, construct
 `PositionedReader.synchronous()`. Each call finishes all submitted reads before
 returning or raising, so the reader can be reused after a file error.
 
+### Reuse caller storage
+
+Use `read_into_at(file, offset, destination)` for a single exact span or
+`read_many_into_at` to concatenate ranges in request order. The latter
+validates **all** offsets and lengths and requires an exact fit before
+submitting any reads. Slice a larger arena down to the requested length.
+
+```mojo
+var ranges: Array[FileRange, 2] = [FileRange(4, 3), FileRange(0, 4)]
+var n = FileRange.total_bytes(Span(ranges))
+var arena = List[UInt8](length=n + 2, fill=0)
+reader.read_many_into_at(file, Span(ranges), Span(arena)[1 : n + 1])
+reader.read_into_at(file, 0, Span(arena)[1:5])
+print(reader.method())
+```
+
+The reader borrows the destination for one call. It stores only the batch
+counters for reuse. After an I/O failure, discard any partial bytes. All
+submitted reads have completed, so even a failed call releases the span.
+For a buffer shared with an accelerator, the caller must also finish any
+device reads before requesting another fill of the same range. The reader
+does not register or own that memory.
+
 ### One-time consumer setup
 
 Build the three precompiled packages from this checkout:
