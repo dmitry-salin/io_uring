@@ -18,6 +18,7 @@ expect_failure() {
 
 expect_failure buf_consumed "use of uninitialized value 'buf'"
 expect_failure buf_ring_deleted "value 'buffers' cannot be consumed"
+expect_failure buf_ring_outlives_ring "use of uninitialized value 'ring'"
 expect_failure buf_readonly "expression must be mutable"
 expect_failure sqe64 "constraint failed: cmd() requires SQE128"
 expect_failure cqe16 "constraint failed: cmd() requires CQE32"

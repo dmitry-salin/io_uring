@@ -188,6 +188,11 @@ each completion. `buf.data()` borrows the received bytes as a span and `len(buf)
 is their count. Dropping the buffer returns it to the kernel. Call
 `buf^.into_index()` to keep it out of circulation instead.
 
+Dropping the buffer ring unregisters it and frees its memory. Mojo drops a value
+after its last use, so end with `buf_ring^.unregister()`, which also reports a
+failure, once every operation that uses the group has completed. The compiler
+rejects moving or dropping the `IoUring` while its buffer ring is still in use.
+
 `unsafe_buf` trusts you to pass a completion that owns the selected buffer and a
 byte count that fits it.
 

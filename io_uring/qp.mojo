@@ -299,10 +299,9 @@ struct IoUring[
         bgid: UInt16,
         entries: UInt16,
         entry_size: UInt32,
-        out ring: BufRing,
+        out ring: BufRing[Self.is_registered, origin_of(self.fd)],
     ) raises:
-        ring = BufRing(self, bgid=bgid, entries=entries, entry_size=entry_size)
-
-    @inline(.always)
-    def unsafe_delete_buf_ring(self, var buf_ring: BufRing) raises:
-        buf_ring^.unsafe_unregister(self)
+        """Register a group of buffers, which the result owns."""
+        ring = BufRing(
+            self.fd, bgid=bgid, entries=entries, entry_size=entry_size
+        )

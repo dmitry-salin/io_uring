@@ -93,6 +93,11 @@ struct Region(Movable):
     # ===-------------------------------------------------------------------===#
 
     @inline(.always)
+    def leak(deinit self):
+        """Give up ownership without unmapping the memory."""
+        pass
+
+    @inline(.always)
     def dontfork(self) raises:
         madvise(unsafe_ptr=self.ptr, len=self.len, advice=Advice.DONTFORK)
 

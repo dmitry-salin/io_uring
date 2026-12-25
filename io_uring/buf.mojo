@@ -1,12 +1,13 @@
-from .qp import IoUring
 from .mm import Region
 from .utils import _atomic_store
 from mojix.ctypes import c_void
+from mojix.fd import OwnedFd
 from mojix.io_uring import (
     IoUringBufReg,
     IoUringCqeFlags,
     IoUringRegisterOp,
     io_uring_buf,
+    io_uring_register,
     IORING_CQE_BUFFER_SHIFT,
 )
 from mojix.mm import MapFlags
@@ -15,8 +16,29 @@ from std.sys.info import bit_width_of, size_of
 from std.memory import Pointer
 
 
-# TODO: mark as @explicit_destroy
-struct BufRing:
+@inline(.always)
+def flags_to_index(flags: IoUringCqeFlags) -> UInt16:
+    """Return the index of the buffer that a completion selected."""
+    comptime assert (
+        bit_width_of[IoUringCqeFlags]() - IORING_CQE_BUFFER_SHIFT
+        <= bit_width_of[UInt16]()
+    )
+    return UInt16((flags >> IORING_CQE_BUFFER_SHIFT).value)
+
+
+struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):
+    """Buffers registered with a ring under a group id.
+
+    Dropping it unregisters the buffers and frees their memory. Mojo drops it
+    after its last use, so keep it until every operation that selects from the
+    group has completed. The ring can't be moved or destroyed before it.
+
+    Parameters:
+        is_registered: Whether the ring's descriptor is registered.
+        ring_fd: The origin of the ring's descriptor.
+    """
+
+    var _fd: Pointer[OwnedFd[Self.is_registered], Self.ring_fd]
     var _mem: Region
     var _tail_ptr: Pointer[UInt16, MutUntrackedOrigin]
     var _tail: UInt16
@@ -33,7 +55,7 @@ struct BufRing:
     @inline(.always)
     def __init__(
         out self,
-        io_uring: IoUring,
+        ref[Self.ring_fd] fd: OwnedFd[Self.is_registered],
         *,
         bgid: UInt16,
         entries: UInt16,
@@ -51,13 +73,15 @@ struct BufRing:
             ring_entries=UInt32(entries),
             bgid=bgid,
         )
-        var res = io_uring.register(
+        var res = io_uring_register(
+            fd,
             reg.as_register_arg(
                 unsafe_opcode=IoUringRegisterOp.REGISTER_PBUF_RING
-            )
+            ),
         )
         debug_assert(res == 0, "failed to register buffer ring")
 
+        self._fd = Pointer(to=fd)
         self._mem = mem^
 
         var ring_ptr = self._mem.unsafe_mut_ptr[io_uring_buf]()
@@ -85,42 +109,51 @@ struct BufRing:
         for i in range(entries):
             self_ptr.unsafe_recycle[init=True](index=UInt16(i))
 
-    @inline(.always)
-    def unsafe_unregister(var self, io_uring: IoUring) raises:
-        var reg = IoUringBufReg(
-            ring_addr=0,
-            ring_entries=0,
-            bgid=self.bgid,
-        )
-        var res = io_uring.register(
-            reg.as_register_arg(
-                unsafe_opcode=IoUringRegisterOp.UNREGISTER_PBUF_RING
-            )
-        )
-        debug_assert(res == 0, "failed to unregister buffer ring")
+    def __deinit__(deinit self):
+        """Unregister the buffers and free them, or leak them on failure."""
+        try:
+            Self._release(self._fd[], self.bgid, self._mem^)
+        except:
+            pass
 
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing BufRing into a new one.
+    def unregister(deinit self) raises:
+        """Unregister the buffers and free them.
 
-        Args:
-            move: The existing BufRing.
+        Raises:
+            If the kernel refuses. The memory is then leaked, because the
+            kernel may still write to it.
         """
-        self._mem = move._mem^
-        self._tail_ptr = move._tail_ptr
-        self._tail = move._tail
-        self._mask = move._mask
-        self._buf_ptr = move._buf_ptr
-        self.entries = move.entries
-        self.entry_size = move.entry_size
-        self.bgid = move.bgid
+        Self._release(self._fd[], self.bgid, self._mem^)
+
+    @staticmethod
+    def _release(
+        fd: OwnedFd[Self.is_registered], bgid: UInt16, var mem: Region
+    ) raises:
+        var reg = IoUringBufReg(bgid=bgid)
+        try:
+            var res = io_uring_register(
+                fd,
+                reg.as_register_arg(
+                    unsafe_opcode=IoUringRegisterOp.UNREGISTER_PBUF_RING
+                ),
+            )
+            debug_assert(res == 0, "failed to unregister buffer ring")
+        except err:
+            mem^.leak()
+            raise err^
 
     # ===------------------------------------------------------------------===#
     # Operator dunders
     # ===------------------------------------------------------------------===#
 
     @inline(.always)
-    def __getitem__(mut self) -> BufRingPtr[origin_of(self)]:
+    def __getitem__(
+        mut self,
+    ) -> BufRingPtr[
+        is_registered=Self.is_registered,
+        ring_fd=Self.ring_fd,
+        origin_of(self),
+    ]:
         """Enable subscript syntax `buf_ring[]` for mutable access to the buffer ring.
 
         Returns:
@@ -136,18 +169,16 @@ struct BufRing:
     def sync_tail(self):
         _atomic_store(self._tail_ptr, self._tail)
 
-    @inline(.always)
-    @staticmethod
-    def flags_to_index(flags: IoUringCqeFlags) -> UInt16:
-        comptime assert (
-            bit_width_of[IoUringCqeFlags]() - IORING_CQE_BUFFER_SHIFT
-            <= bit_width_of[UInt16]()
-        )
-        return UInt16((flags >> IORING_CQE_BUFFER_SHIFT).value)
 
+struct BufRingPtr[
+    is_registered: Bool,
+    ring_fd: ImmOrigin,
+    //,
+    ring_origin: MutOrigin,
+](RegisterPassable):
+    comptime Ring = BufRing[Self.is_registered, Self.ring_fd]
 
-struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
-    var _ring: Pointer[BufRing, Self.ring_origin]
+    var _ring: Pointer[Self.Ring, Self.ring_origin]
 
     # ===------------------------------------------------------------------=== #
     # Life cycle methods
@@ -155,7 +186,7 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
 
     @implicit
     @inline(.always)
-    def __init__(out self, ref[Self.ring_origin] ring: BufRing):
+    def __init__(out self, ref[Self.ring_origin] ring: Self.Ring):
         self._ring = Pointer(to=ring)
 
     @inline(.always)
@@ -170,7 +201,10 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     def unsafe_buf[
         buf_origin: MutOrigin
     ](ref[buf_origin] self, *, index: UInt16, len: UInt32) -> Buf[
-        buf_origin, Self.ring_origin
+        is_registered=Self.is_registered,
+        ring_fd=Self.ring_fd,
+        buf_origin,
+        Self.ring_origin,
     ]:
         """Requires exclusive ownership of a completed buffer until recycling.
         """
@@ -190,9 +224,12 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
     def unsafe_buf[
         buf_origin: MutOrigin
     ](ref[buf_origin] self, *, flags: IoUringCqeFlags, len: UInt32) -> Buf[
-        buf_origin, Self.ring_origin
+        is_registered=Self.is_registered,
+        ring_fd=Self.ring_fd,
+        buf_origin,
+        Self.ring_origin,
     ]:
-        return self.unsafe_buf(index=BufRing.flags_to_index(flags), len=len)
+        return self.unsafe_buf(index=flags_to_index(flags), len=len)
 
     @inline(.always)
     def unsafe_recycle[*, init: Bool = False](mut self, *, index: UInt16):
@@ -216,16 +253,26 @@ struct BufRingPtr[ring_origin: MutOrigin](RegisterPassable):
 
     @inline(.always)
     def unsafe_recycle(mut self, *, flags: IoUringCqeFlags):
-        self.unsafe_recycle(index=BufRing.flags_to_index(flags))
+        self.unsafe_recycle(index=flags_to_index(flags))
 
 
-struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
-    RegisterPassable, Sized
-):
+struct Buf[
+    is_registered: Bool,
+    ring_fd: ImmOrigin,
+    //,
+    buf_origin: MutOrigin,
+    ring_origin: MutOrigin,
+](RegisterPassable, Sized):
+    comptime RingPtr = BufRingPtr[
+        is_registered=Self.is_registered,
+        ring_fd=Self.ring_fd,
+        Self.ring_origin,
+    ]
+
     var _buf_ptr: Pointer[c_void, MutUntrackedOrigin]
     var _len: UInt32
     var index: UInt16
-    var _ring_ptr: Pointer[BufRingPtr[Self.ring_origin], Self.buf_origin]
+    var _ring_ptr: Pointer[Self.RingPtr, Self.buf_origin]
 
     # ===------------------------------------------------------------------=== #
     # Life cycle methods
@@ -238,7 +285,7 @@ struct Buf[buf_origin: MutOrigin, ring_origin: MutOrigin](
         unsafe_buf_ptr: Pointer[c_void, MutUntrackedOrigin],
         len: UInt32,
         index: UInt16,
-        ring_ptr: Pointer[BufRingPtr[Self.ring_origin], Self.buf_origin],
+        ring_ptr: Pointer[Self.RingPtr, Self.buf_origin],
     ):
         self._buf_ptr = unsafe_buf_ptr
         self._len = len
