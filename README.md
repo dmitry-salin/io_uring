@@ -131,7 +131,7 @@ var buffer = List[UInt8](length=64, fill=0)
 var ring = IoUring(sq_entries=8)
 
 var sq = ring.sq()
-if not sq:
+guard sq else:
     raise Error("submission queue is full")
 _ = (
     Read(sq.__next__(), Fd.borrow(file), Span(buffer))
@@ -142,7 +142,7 @@ _ = (
 _ = ring.submit_and_wait(wait_nr=1)
 
 for cqe in ring.cq(wait_nr=0):
-    if cqe.res < 0:
+    guard cqe.res >= 0 else:
         raise Error(t"errno {-cqe.res}")
     print("request", cqe.user_data, "read", cqe.res, "bytes")
 

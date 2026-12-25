@@ -75,7 +75,7 @@ struct IoUring[
             self.fd = io_uring_setup[Self.is_registered](sq_entries, params)
         else:
             var fd = io_uring_setup[Self.is_registered](sq_entries, params)
-            if not params.features & IoUringFeatureFlags.SINGLE_MMAP:
+            guard params.features & IoUringFeatureFlags.SINGLE_MMAP else:
                 raise "system outdated"
             var ring_len = params.cq_off.cqes + params.cq_entries * UInt32(
                 Self.cqe.size
@@ -209,19 +209,20 @@ struct IoUring[
     ) -> Bool:
         comptime if Self.polling is not SQPOLL:
             return True
+        else:
+            guard submitted else:
+                return False
 
-        if submitted == 0:
-            return False
-
-        # FIXME: SQPOLL needs a sequentially consistent `std.atomic.fence` here,
-        # so that the kernel sees the store to `self._sq._tail` before we read
-        # the flags. Until it is added and tested, SQPOLL doesn't compile.
-
-        if unlikely(Bool(self._sq.flags() & IoUringSqFlags.NEED_WAKEUP)):
+            # FIXME: SQPOLL needs a sequentially consistent `std.atomic.fence`
+            # here, so that the kernel sees the store to `self._sq._tail`
+            # before we read the flags. Until it is added and tested, SQPOLL
+            # doesn't compile.
+            guard unlikely(
+                Bool(self._sq.flags() & IoUringSqFlags.NEED_WAKEUP)
+            ) else:
+                return False
             flags |= IoUringEnterFlags.SQ_WAKEUP
             return True
-
-        return False
 
     @inline(.always)
     def cq(

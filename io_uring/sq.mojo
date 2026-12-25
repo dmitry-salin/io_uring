@@ -179,7 +179,7 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
     def __next__[
         origin: MutOrigin
     ](ref[origin] self) raises StopIteration -> ref[origin] Sqe[Self.type]:
-        if not self:
+        guard self else:
             raise StopIteration()
         var ptr = self.sq[].sqes.unsafe_offset(
             self.sq[].sqe_tail & self.sq[].ring_mask

@@ -132,7 +132,7 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
     def __next__[
         origin: MutOrigin
     ](ref[origin] self) raises StopIteration -> ref[origin] Cqe[Self.type]:
-        if not self:
+        guard self else:
             raise StopIteration()
         var ptr = self.cq[].cqes.unsafe_offset(
             self.cq[].cqe_head & self.cq[].ring_mask

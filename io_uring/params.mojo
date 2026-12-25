@@ -79,10 +79,12 @@ struct Entries(TrivialRegisterPassable):
         The limit is a power of two, so checking it first gives the same result
         and keeps the rounding from overflowing.
         """
-        if entries == 0:
-            raise Errno.EINVAL
-        if entries > limit:
-            if not clamp:
+        match entries:
+            case 0:
                 raise Errno.EINVAL
-            return limit
-        return next_power_of_two(entries)
+            case count if count <= limit:
+                return next_power_of_two(count)
+            case _:
+                guard clamp else:
+                    raise Errno.EINVAL
+                return limit

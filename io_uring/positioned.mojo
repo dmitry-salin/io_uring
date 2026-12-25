@@ -49,15 +49,21 @@ comptime _DEPTH = 32
 comptime _CHUNK = 1024 * 1024
 
 
+comptime _INTERRUPTED = Int(Errno.EINTR.id)
+
+
 def _advance(request: FileRange, result: Int, mut done: Int) raises:
-    if result > request.length - done:
-        raise request._error("completion exceeds remaining bytes")
-    if result > 0:
-        done += result
-    elif result == 0:
-        raise request._error(String(t"unexpected EOF after {done} bytes"))
-    elif result != Int(Errno.EINTR.id):
-        raise request._error(String(t"errno {-result}"))
+    match result:
+        case count if count > request.length - done:
+            raise request._error("completion exceeds remaining bytes")
+        case count if count > 0:
+            done += count
+        case 0:
+            raise request._error(String(t"unexpected EOF after {done} bytes"))
+        case == _INTERRUPTED:
+            pass
+        case _:
+            raise request._error(String(t"errno {-result}"))
 
 
 def _pread_exact(
@@ -243,7 +249,7 @@ struct _Batch[depth: Int](Movable):
                     .user_data(UInt64(i))
                 )
                 queued += 1
-            if not queued:
+            guard queued else:
                 return
             _complete_round(ring, queued, Span(self._slots))
             self._settle(requests)
@@ -253,16 +259,20 @@ struct _Batch[depth: Int](Movable):
         var failed: Optional[Int] = None
         for i in range(Self.depth):
             ref slot = self._slots[i]
-            if not slot.busy:
+            guard slot.busy else:
                 continue
-            if slot.result > 0:
-                _advance(requests[slot.request], slot.result, slot.done)
-                slot.busy = slot.done < slot.end
-            elif slot.result != Int(Errno.EINTR.id):
-                if case .some(first) = failed:
-                    if not slot.precedes(self._slots[first]):
+            match slot.result:
+                case count if count > 0:
+                    _advance(requests[slot.request], count, slot.done)
+                    slot.busy = slot.done < slot.end
+                case == _INTERRUPTED:
+                    pass
+                case _:
+                    guard case .some(first) = failed else:
+                        failed = i
                         continue
-                failed = i
+                    if slot.precedes(self._slots[first]):
+                        failed = i
         guard case .some(first) = failed else:
             return
         ref slot = self._slots[first]
@@ -298,7 +308,7 @@ struct PositionedReader(Movable):
         try:
             self._ring = IoUring[](sq_entries=_DEPTH)
         except err:
-            if not allow_fallback:
+            guard allow_fallback else:
                 raise Error(
                     t"io_uring setup failed: {err}. Pass allow_fallback=True to"
                     t" use pread instead"
@@ -345,7 +355,7 @@ struct PositionedReader(Movable):
         """
         if FileRange.total_bytes(requests) != len(dst):
             raise Error("Destination length differs from total batch length")
-        if not len(dst):
+        guard len(dst) else:
             return
         var fd = Fd.borrow(file)
         guard case .some(ref ring) = self._ring else:
