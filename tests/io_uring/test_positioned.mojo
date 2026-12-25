@@ -1,7 +1,8 @@
+from std.ffi import external_call
 from std.io.file import FileHandle
 from std.os import remove, rmdir
 from std.tempfile import mkdtemp
-from std.testing import assert_equal, assert_raises
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from io_uring import FileRange, PositionedReader
 
@@ -189,6 +190,35 @@ def check_large_ranges(mut reader: PositionedReader, path: String) raises:
     assert_equal(reader.read_exact_at(file, 0, 1)[0], data[0])
 
 
+def check_fallback(file: FileHandle) raises:
+    # With no descriptors to spare, the kernel really refuses a new ring.
+    comptime RLIMIT_NOFILE = Int32(7)
+    var limit = Array[UInt64, 2](fill=0)
+    if external_call["getrlimit", Int32](RLIMIT_NOFILE, Pointer(to=limit)):
+        raise Error("getrlimit failed")
+    var saved = limit[0]
+    limit[0] = 0
+    if external_call["setrlimit", Int32](RLIMIT_NOFILE, Pointer(to=limit)):
+        raise Error("setrlimit failed")
+    var refused = String()
+    try:
+        _ = PositionedReader()
+    except err:
+        refused = String(err)
+    var reader: PositionedReader
+    try:
+        reader = PositionedReader(allow_fallback=True)
+    finally:
+        limit[0] = saved
+        _ = external_call["setrlimit", Int32](RLIMIT_NOFILE, Pointer(to=limit))
+    assert_true("io_uring setup failed" in refused)
+    assert_equal(reader.method(), "pread")
+    guard case .some(reason) = reader.fallback_reason() else:
+        raise Error("fallback did not record a reason")
+    assert_true(reason in refused)
+    assert_equal(reader.read_exact_at(file, 1, 2), [UInt8(98), 99])
+
+
 def main() raises:
     var directory = mkdtemp()
     var path = directory + "/reads"
@@ -199,10 +229,13 @@ def main() raises:
         var file = open(path, "r")
         var sync = PositionedReader.synchronous()
         check_reads(sync, file, path)
-        var ring = PositionedReader(require_ring=True)
+        var ring = PositionedReader()
         check_reads(ring, file, path)
         assert_equal(sync.method(), "pread")
         assert_equal(ring.method(), "uring")
+        assert_false(ring.fallback_reason())
+        assert_false(sync.fallback_reason())
+        check_fallback(file)
         check_into(sync, file)
         check_into(ring, file)
         check_chunk_boundary(sync, path)

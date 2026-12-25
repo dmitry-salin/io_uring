@@ -102,11 +102,13 @@ accelerator shares the memory, finish its work on the span before refilling it.
 
 | Constructor | Without io_uring |
 | --- | --- |
-| `PositionedReader()` | Falls back to `pread64`, one read at a time |
-| `PositionedReader(require_ring=True)` | Raises |
+| `PositionedReader()` | Raises |
+| `PositionedReader(allow_fallback=True)` | Uses `pread64` and records why |
 | `PositionedReader.synchronous()` | Always uses `pread64` |
 
-`reader.method()` returns `"uring"` or `"pread"`.
+`reader.method()` returns `"uring"` or `"pread"`. After a fallback,
+`reader.fallback_reason()` holds the setup error. The choice is made once, when
+the reader is created. A read that fails later always raises.
 
 ### How reads are split
 

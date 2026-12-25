@@ -3,10 +3,11 @@
 Pyroquet, a Parquet library, needs a file's leading magic
 and its trailer first. Those reads are independent, so they share a batch. The
 footer's position depends on the trailer, so it takes a second call on the same
-reader.
+reader. Pyroquet must still open files where io_uring is blocked, so it allows
+fallback.
 
 ```mojo
-var reader = PositionedReader()
+var reader = PositionedReader(allow_fallback=True)
 ref [magic, tail] = reader.read_many_exact_at(
     file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
 )

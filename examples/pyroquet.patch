@@ -45,7 +45,7 @@ index d5169f0..96e31e3 100644
          raise Error(path + ": invalid Parquet file size")
 -    _ = file.seek(0)
 -    var magic = file.read_bytes(4)
-+    var reader = PositionedReader()
++    var reader = PositionedReader(allow_fallback=True)
 +    ref [magic, tail] = reader.read_many_exact_at(
 +        file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
 +    )
@@ -87,7 +87,7 @@ index 25016dd..c4b03a0 100644
      Reads at most max_header_bytes, possibly including some payload. Seeks to
      payload_offset on success. Caller must supply bounds validated for this file.
      """
-+    var reader = PositionedReader()
++    var reader = PositionedReader(allow_fallback=True)
 +    return _read_page_header(reader, file, offset, chunk_end, limits)
 +
 +
@@ -124,7 +124,7 @@ index 25016dd..c4b03a0 100644
          limits: PageLimits,
 -    ):
 +    ) raises:
-+        self.reader = PositionedReader()
++        self.reader = PositionedReader(allow_fallback=True)
          self.offset = col.data_page_offset
          if col.dictionary_page_offset != -1:
              self.offset = col.dictionary_page_offset

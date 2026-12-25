@@ -263,19 +263,31 @@ struct _Batch(Movable):
 
 
 struct PositionedReader(Movable):
-    """Reusable exact reader. Ring setup failure selects synchronous pread."""
+    """Reusable exact reader over a private ring, or pread where requested."""
 
     var _ring: Optional[IoUring[]]
+    var _fallback_reason: Optional[String]
     var _batch: _Batch
 
-    def __init__(out self, *, require_ring: Bool = False) raises:
+    def __init__(out self, *, allow_fallback: Bool = False) raises:
+        """Set up a ring.
+
+        Args:
+            allow_fallback: Use pread if ring setup fails, and record why in
+                fallback_reason(). Otherwise that failure raises.
+        """
         self._batch = _Batch(_DEPTH)
+        self._fallback_reason = None
         try:
             self._ring = IoUring[](sq_entries=_DEPTH)
         except err:
-            if require_ring:
-                raise Error(t"io_uring setup failed: {err}")
+            if not allow_fallback:
+                raise Error(
+                    t"io_uring setup failed: {err}. Pass allow_fallback=True to"
+                    t" use pread instead"
+                )
             self._ring = None
+            self._fallback_reason = String(err)
 
     @staticmethod
     def synchronous() -> Self:
@@ -284,7 +296,12 @@ struct PositionedReader(Movable):
 
     def __init__(out self, *, _ring: NoneType):
         self._ring = None
+        self._fallback_reason = None
         self._batch = _Batch(_DEPTH)
+
+    def fallback_reason(self) -> Optional[String]:
+        """Return the setup error if this reader fell back to pread."""
+        return self._fallback_reason.copy()
 
     def method(self) -> StaticString:
         """Return the backend selected when this reader was opened."""
