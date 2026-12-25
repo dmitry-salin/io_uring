@@ -1,1 +1,1 @@
-from linux_raw.x86_64.general import sigset_t
+from linux_raw.general import sigset_t

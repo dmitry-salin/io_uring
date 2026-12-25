@@ -1,7 +1,7 @@
 from .errno import _zero_result
 from .fd import UnsafeFd, unsafe_fd_as_arg
-from linux_raw.x86_64.general import __NR_close
-from linux_raw.x86_64.syscall import syscall
+from linux_raw.general import __NR_close
+from linux_raw.syscall import syscall
 
 
 @inline(.always)

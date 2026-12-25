@@ -12,7 +12,7 @@ This is a fork of [dmitry-salin/io_uring](https://github.com/dmitry-salin/io_uri
 
 ## Requirements
 
-- Linux on x86-64, kernel 5.6 or later for reads
+- Linux on x86-64 or aarch64, kernel 5.6 or later for reads
 - Mojo 1.3.0
 - A host that permits io_uring. Many container sandboxes block it.
 
@@ -191,7 +191,8 @@ var ring = IoUring(sq_entries=128, params=params)
 `IoUring[is_registered=True](sq_entries=16)` creates a ring with a registered
 descriptor instead of an ordinary one. Create, use and destroy it on the same OS
 thread. Its two memory regions are limited to 2 MiB each, and a region over
-4 KiB needs a free 2 MiB huge page.
+4 KiB needs a free 2 MiB huge page. It assumes 4 KiB pages, which some aarch64
+kernels don't use.
 
 ### Provided buffers
 
@@ -233,7 +234,8 @@ pixi run test
 pixi run test-package
 ```
 
-The tests submit real kernel operations and need Linux 6.6 for full coverage.
+The tests submit real kernel operations and need Linux 6.6 for full coverage. On
+an older kernel they print `SKIPPED` for each feature it lacks.
 `test` also runs the examples, and `test-package` checks the built packages.
 
 | Package | Contents |

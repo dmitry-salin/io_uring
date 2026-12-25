@@ -3,13 +3,13 @@ from .fd import UnsafeFd, IoUringFileDescriptor, OwnedFd
 from .errno import Errno, unsafe_decode_result
 from .flags import BitFlags
 from .utils import _aligned_u64, _align_eq, _size_eq
-from linux_raw.x86_64.io_uring import *
-from linux_raw.x86_64.general import (
+from linux_raw.io_uring import *
+from linux_raw.general import (
     __NR_io_uring_setup,
     __NR_io_uring_register,
     __NR_io_uring_enter,
 )
-from linux_raw.x86_64.syscall import syscall
+from linux_raw.syscall import syscall
 from linux_raw.utils import DTypeArray
 from std.memory import Pointer
 

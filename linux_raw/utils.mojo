@@ -7,6 +7,11 @@ def is_x86_64() -> Bool:
     return CompilationTarget.is_x86() and is_64bit()
 
 
+@inline(.nodebug)
+def is_aarch64() -> Bool:
+    return CompilationTarget.has_neon() and is_64bit()
+
+
 struct DTypeArray[
     dtype: DType,
     size: Int,

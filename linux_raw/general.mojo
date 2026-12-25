@@ -1,13 +1,16 @@
-from linux_raw.ctypes import c_ulong, c_longlong
+from .ctypes import c_ulong, c_longlong
+from .utils import is_x86_64
 
-comptime __NR_close = 3
-comptime __NR_mmap = 9
-comptime __NR_munmap = 11
-comptime __NR_pread64 = 17
-comptime __NR_madvise = 28
-comptime __NR_socket = 41
-comptime __NR_bind = 49
-comptime __NR_listen = 50
+# x86-64 has its own system call numbers. aarch64 uses the generic table, which
+# newer calls share on every architecture.
+comptime __NR_close = 3 if is_x86_64() else 57
+comptime __NR_mmap = 9 if is_x86_64() else 222
+comptime __NR_munmap = 11 if is_x86_64() else 215
+comptime __NR_pread64 = 17 if is_x86_64() else 67
+comptime __NR_madvise = 28 if is_x86_64() else 233
+comptime __NR_socket = 41 if is_x86_64() else 198
+comptime __NR_bind = 49 if is_x86_64() else 200
+comptime __NR_listen = 50 if is_x86_64() else 201
 comptime __NR_io_uring_setup = 425
 comptime __NR_io_uring_enter = 426
 comptime __NR_io_uring_register = 427
@@ -23,17 +26,17 @@ comptime O_APPEND = 1024
 comptime O_NONBLOCK = 2048
 comptime O_DSYNC = 4096
 comptime FASYNC = 8192
-comptime O_DIRECT = 16384
-comptime O_LARGEFILE = 32768
-comptime O_DIRECTORY = 65536
-comptime O_NOFOLLOW = 131072
+comptime O_DIRECT = 16384 if is_x86_64() else 65536
+comptime O_LARGEFILE = 32768 if is_x86_64() else 131072
+comptime O_DIRECTORY = 65536 if is_x86_64() else 16384
+comptime O_NOFOLLOW = 131072 if is_x86_64() else 32768
 comptime O_NOATIME = 262144
 comptime O_CLOEXEC = 524288
 comptime __O_SYNC = 1048576
 comptime O_SYNC = 1052672
 comptime O_PATH = 2097152
 comptime __O_TMPFILE = 4194304
-comptime O_TMPFILE = 4259840
+comptime O_TMPFILE = __O_TMPFILE | O_DIRECTORY
 comptime O_NDELAY = 2048
 
 comptime PROT_READ = 1

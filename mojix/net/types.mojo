@@ -1,15 +1,15 @@
 from mojix.ctypes import c_void
 from mojix.flags import BitFlags
 from mojix.utils import _to_be, _size_eq, _align_eq
-from linux_raw.x86_64.general import O_CLOEXEC, O_NONBLOCK
-from linux_raw.x86_64.net import (
+from linux_raw.general import O_CLOEXEC, O_NONBLOCK
+from linux_raw.net import (
     __kernel_sa_family_t,
     __be32,
     sockaddr_in,
     socklen_t,
     in_addr,
 )
-from linux_raw.x86_64.net import *
+from linux_raw.net import *
 from linux_raw.utils import DTypeArray
 from std.sys.info import align_of, size_of
 from std.memory import Pointer

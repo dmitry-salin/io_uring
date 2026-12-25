@@ -1,4 +1,4 @@
-"""Check Linux x86-64 io_uring UAPI sizes and representative field offsets."""
+"""Check Linux io_uring UAPI sizes and representative field offsets."""
 
 from std.sys import align_of, size_of
 from std.testing import assert_equal

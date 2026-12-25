@@ -1,7 +1,7 @@
-# Currently only x86_64 platform is supported.
+from .utils import is_x86_64
 
 # The signedness of `char` is platform-specific.
-comptime c_char = c_schar
+comptime c_char = c_schar if is_x86_64() else c_uchar
 
 # The following assumes that Linux is always either ILP32 or LP64,
 # and char is always 8-bit.

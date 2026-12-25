@@ -2,8 +2,8 @@
 
 from std.io.file import FileHandle
 
-from linux_raw.x86_64.general import __NR_pread64
-from linux_raw.x86_64.syscall import syscall
+from linux_raw.general import __NR_pread64
+from linux_raw.syscall import syscall
 from mojix.ctypes import c_void
 from mojix.errno import Errno
 from mojix.fd import Fd

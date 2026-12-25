@@ -1,5 +1,5 @@
-from ..ctypes import c_ushort, c_uint, c_uchar
-from ..utils import DTypeArray
+from .ctypes import c_ushort, c_uint, c_uchar
+from .utils import DTypeArray
 
 comptime SOCK_STREAM = 1
 comptime SOCK_DGRAM = 2

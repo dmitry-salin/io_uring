@@ -1,5 +1,5 @@
 from .ctypes import c_void
-from linux_raw.x86_64.errno import *
+from linux_raw.errno import *
 from std.memory import Pointer
 
 

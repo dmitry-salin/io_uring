@@ -2,9 +2,9 @@ from .ctypes import c_void, c_uint
 from .fd import FileDescriptor, NoFd
 from .errno import Errno, unsafe_decode_ptr, unsafe_decode_none
 from .flags import BitFlags
-from linux_raw.x86_64.general import *
-from linux_raw.x86_64.general import __NR_mmap, __NR_munmap, __NR_madvise
-from linux_raw.x86_64.syscall import syscall
+from linux_raw.general import *
+from linux_raw.general import __NR_mmap, __NR_munmap, __NR_madvise
+from linux_raw.syscall import syscall
 from std.sys.info import is_64bit
 from std.memory import Pointer
 
