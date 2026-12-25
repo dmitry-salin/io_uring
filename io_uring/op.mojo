@@ -83,25 +83,43 @@ def _span_len(span: Span[UInt8, _]) -> UInt:
     return UInt(min(len(span), Int(UInt32.max)))
 
 
-trait SqeAttrs:
+trait Operation(Movable):
+    """An operation written to a queue entry, with the options all of them share.
+    """
+
+    comptime T: SQE
+    """The layout of the entry."""
+
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        """Return the entry, which outlives `self`."""
+        ...
+
+    @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
-        ...
+        """Set the value that identifies this operation's completion."""
+        self._entry()[].user_data = value
+        return self^
 
+    @inline(.nodebug)
     def personality(var self, value: UInt16) -> Self:
-        ...
+        """Set the registered credentials to use."""
+        self._entry()[].personality = value
+        return self^
 
+    @inline(.nodebug)
     def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        ...
-
-
-trait Operation(Movable, SqeAttrs):
-    ...
+        """Add flags to those already set."""
+        self._entry()[].flags |= flags
+        return self^
 
 
 struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Accept a new connection on a socket, equivalent to `accept4(2)`."""
+    """Accept a new connection on a socket, equivalent to `accept4(2)`.
 
-    comptime SINCE = 5.5
+    Requires Linux 5.5.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -149,19 +167,10 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self.sqe = Pointer(to=sqe)
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def socket_flags(var self, flags: SocketFlags) -> Self:
@@ -171,9 +180,12 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
 
 struct Connect[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Connect a socket, equivalent to `connect(2)`."""
+    """Connect a socket, equivalent to `connect(2)`.
 
-    comptime SINCE = 5.5
+    Requires Linux 5.5.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -197,19 +209,10 @@ struct Connect[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self.sqe = Pointer(to=sqe)
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
 
 struct Nop[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
@@ -219,9 +222,11 @@ struct Nop[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     to use the no-op to know when the ring is idle before acting
     on a kill signal. Also this is useful for testing the performance
     of the `io_uring` implementation itself.
+
+    Requires Linux 5.1.
     """
 
-    comptime SINCE = 5.1
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -237,25 +242,19 @@ struct Nop[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self.sqe = Pointer(to=sqe)
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
 
 struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Read, equivalent to `pread(2)`."""
+    """Read, equivalent to `pread(2)`.
 
-    comptime SINCE = 5.6
+    Requires Linux 5.6.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -295,19 +294,10 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def ioprio(var self, value: UInt16) -> Self:
@@ -332,9 +322,12 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
 
 struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Receive a message from a socket, equivalent to `recv(2)`."""
+    """Receive a message from a socket, equivalent to `recv(2)`.
 
-    comptime SINCE = 5.6
+    Requires Linux 5.6.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -374,19 +367,10 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def recv_flags(var self, flags: RecvFlags) -> Self:
@@ -401,9 +385,12 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
 
 struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Send a message on a socket, equivalent to `send(2)`."""
+    """Send a message on a socket, equivalent to `send(2)`.
 
-    comptime SINCE = 5.6
+    Requires Linux 5.6.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -443,19 +430,10 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
@@ -465,9 +443,12 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
 
 struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Send a zerocopy message on a socket, equivalent to `send(2)`."""
+    """Send a zerocopy message on a socket, equivalent to `send(2)`.
 
-    comptime SINCE = 6.0
+    Requires Linux 6.0.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -507,19 +488,10 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
@@ -540,9 +512,12 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
 
 
 struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
-    """Write, equivalent to `pwrite(2)`."""
+    """Write, equivalent to `pwrite(2)`.
 
-    comptime SINCE = 5.6
+    Requires Linux 5.6.
+    """
+
+    comptime T = Self.type
 
     var sqe: Pointer[Sqe[Self.type], Self.origin]
 
@@ -582,19 +557,10 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
-    def user_data(var self, value: UInt64) -> Self:
-        self.sqe[].user_data = value
-        return self^
-
-    @inline(.nodebug)
-    def personality(var self, value: UInt16) -> Self:
-        self.sqe[].personality = value
-        return self^
-
-    @inline(.nodebug)
-    def sqe_flags(var self, flags: IoUringSqeFlags) -> Self:
-        self.sqe[].flags |= flags
-        return self^
+    def _entry(self) -> MutPointer[Sqe[Self.T], MutUntrackedOrigin]:
+        # SAFETY: `origin` keeps the entry borrowed while `self` exists, and
+        # the trait's methods don't let this pointer escape.
+        return self.sqe.unsafe_origin_cast[MutUntrackedOrigin]()
 
     @inline(.nodebug)
     def ioprio(var self, value: UInt16) -> Self:
