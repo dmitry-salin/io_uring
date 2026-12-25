@@ -93,9 +93,7 @@ def mmap_anonymous(
 
 
 @inline(.always)
-def munmap(
-    *, unsafe_ptr: Pointer[c_void, MutUntrackedOrigin], len: UInt
-) raises Errno:
+def munmap(*, unsafe_ptr: MutPointer[c_void, _], len: UInt) raises Errno:
     """Unsafely removes a memory mapping.
     [Linux]: https://man7.org/linux/man-pages/man2/mmap.2.html.
 
@@ -118,7 +116,7 @@ def munmap(
 @inline(.always)
 def madvise(
     *,
-    unsafe_ptr: Pointer[c_void, MutUntrackedOrigin],
+    unsafe_ptr: MutPointer[c_void, _],
     len: UInt,
     advice: Advice,
 ) raises Errno:

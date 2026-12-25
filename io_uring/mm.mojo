@@ -69,16 +69,6 @@ struct Region(Movable):
         except:
             pass
 
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing Region into a new one.
-
-        Args:
-            move: The existing Region.
-        """
-        self.ptr = move.ptr
-        self.len = move.len
-
     # ===-------------------------------------------------------------------===#
     # Factory methods
     # ===-------------------------------------------------------------------===#
@@ -127,12 +117,12 @@ struct Region(Movable):
     def unsafe_mut_ptr[T: AnyType](mut self) -> Pointer[T, origin_of(self)]:
         """Returns a mutable pointer to the region memory.
 
-        The underlying memory from mmap is always writable; this method
-        provides a mutable pointer by rebinding the MutUntrackedOrigin
-        pointer to the Region's own mutable origin.
+        The pointer borrows the region, so it can't outlive the mapping.
         """
-        var p8 = rebind[Pointer[UInt8, origin_of(self)]](self.ptr)
-        return p8.unsafe_bitcast[T]()
+        # SAFETY: `self` owns the mapping, which is always writable.
+        return self.ptr.unsafe_origin_cast[origin_of(self)]().unsafe_bitcast[
+            T
+        ]()
 
     @inline(.always)
     def addr(self) -> UInt64:
@@ -194,16 +184,6 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
 
         params.cq_off.user_addr = self.sq_cq_mem.addr()
         params.sq_off.user_addr = self.sqes_mem.addr()
-
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing MemoryMapping into a new one.
-
-        Args:
-            move: The existing MemoryMapping.
-        """
-        self.sqes_mem = move.sqes_mem^
-        self.sq_cq_mem = move.sq_cq_mem^
 
     # ===-------------------------------------------------------------------===#
     # Methods

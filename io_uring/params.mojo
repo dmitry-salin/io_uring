@@ -1,6 +1,6 @@
-from .utils import _next_power_of_two
 from mojix.errno import Errno
 from mojix.io_uring import IoUringParams, IoUringSetupFlags
+from std.bit import next_power_of_two
 
 comptime SQ_ENTRIES_MAX = 32768
 comptime CQ_ENTRIES_MAX = SQ_ENTRIES_MAX * 2
@@ -59,24 +59,30 @@ struct Entries(TrivialRegisterPassable):
     def __init__(
         out self, *, sq_entries: UInt32, params: IoUringParams
     ) raises Errno:
-        if sq_entries == 0:
-            raise Errno.EINVAL
-
-        self.sq_entries = _next_power_of_two(sq_entries)
-        if self.sq_entries > SQ_ENTRIES_MAX:
-            if not params.flags & IoUringSetupFlags.CLAMP:
-                raise Errno.EINVAL
-            self.sq_entries = SQ_ENTRIES_MAX
-
+        var clamp = params.flags.contains(IoUringSetupFlags.CLAMP)
+        self.sq_entries = Self._round(sq_entries, SQ_ENTRIES_MAX, clamp)
         if params.flags & IoUringSetupFlags.CQSIZE:
-            if params.cq_entries == 0:
-                raise Errno.EINVAL
-            self.cq_entries = _next_power_of_two(params.cq_entries)
-            if self.cq_entries > CQ_ENTRIES_MAX:
-                if not params.flags & IoUringSetupFlags.CLAMP:
-                    raise Errno.EINVAL
-                self.cq_entries = CQ_ENTRIES_MAX
+            self.cq_entries = Self._round(
+                params.cq_entries, CQ_ENTRIES_MAX, clamp
+            )
             if self.cq_entries < self.sq_entries:
                 raise Errno.EINVAL
         else:
             self.cq_entries = self.sq_entries * 2
+
+    @staticmethod
+    def _round(
+        entries: UInt32, limit: UInt32, clamp: Bool
+    ) raises Errno -> UInt32:
+        """Round up to a power of two, as the kernel does.
+
+        The limit is a power of two, so checking it first gives the same result
+        and keeps the rounding from overflowing.
+        """
+        if entries == 0:
+            raise Errno.EINVAL
+        if entries > limit:
+            if not clamp:
+                raise Errno.EINVAL
+            return limit
+        return next_power_of_two(entries)

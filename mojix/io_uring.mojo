@@ -797,7 +797,7 @@ struct RegisterArg[origin: MutOrigin](TrivialRegisterPassable):
 
 
 struct NoRegisterArg:
-    comptime ENABLE_RINGS = RegisterArg[MutAnyOrigin](
+    comptime ENABLE_RINGS = RegisterArg[MutUntrackedOrigin](
         opcode=IoUringRegisterOp.REGISTER_ENABLE_RINGS,
         arg_unsafe_ptr=0,
         nr_args=0,

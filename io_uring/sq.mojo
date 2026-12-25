@@ -93,24 +93,6 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
         self.sqe_head = self._head[]
         self.sqe_tail = self._tail[]
 
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing Sq into a new one.
-
-        Args:
-            move: The existing Sq.
-        """
-        self._head = move._head
-        self._tail = move._tail
-        self._flags = move._flags
-        self.dropped = move.dropped
-        self.array = move.array
-        self.sqes = move.sqes
-        self.sqe_head = move.sqe_head
-        self.sqe_tail = move.sqe_tail
-        self.ring_mask = move.ring_mask
-        self.ring_entries = move.ring_entries
-
     # ===-------------------------------------------------------------------===#
     # Trait implementations
     # ===-------------------------------------------------------------------===#
@@ -203,8 +185,9 @@ struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](
             self.sq[].sqe_tail & self.sq[].ring_mask
         )
         self.sq[].sqe_tail += 1
-        var mut_ptr = rebind[Pointer[Sqe[Self.type], origin]](ptr)
-        return _nop_data(mut_ptr[])
+        # SAFETY: the entry is in the ring's mapping, which outlives the borrowed
+        # queue, and advancing the tail gave it to this caller alone.
+        return _nop_data(ptr.unsafe_origin_cast[origin]()[])
 
     # ===------------------------------------------------------------------=== #
     # Trait implementations

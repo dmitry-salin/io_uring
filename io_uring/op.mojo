@@ -154,8 +154,8 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         out self,
         ref[Self.origin] sqe: Sqe[Self.type],
         fd: Fd,
-        addr_unsafe_ptr: Pointer[c_void, MutUntrackedOrigin],
-        addr_len_unsafe_ptr: Pointer[c_void, MutUntrackedOrigin],
+        addr_unsafe_ptr: MutPointer[c_void, _],
+        addr_len_unsafe_ptr: MutPointer[c_void, _],
     ):
         _prep_addr(
             sqe,

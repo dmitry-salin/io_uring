@@ -305,8 +305,9 @@ struct Buf[
     def data[o: Origin](ref[o] self) -> Span[UInt8, o]:
         """Borrow the completed bytes until this buffer is consumed or recycled.
         """
-        # Recycling ends access even if the backing ring remains mapped.
-        var ptr = rebind[Pointer[UInt8, o]](self._buf_ptr)
+        # SAFETY: `self` owns the buffer until it is recycled, which ends access
+        # even if the backing ring remains mapped.
+        var ptr = self._buf_ptr.unsafe_mut_cast[o.mut]().unsafe_origin_cast[o]()
         return Span(unsafe_ptr=ptr, length=len(self))
 
     @inline(.always)

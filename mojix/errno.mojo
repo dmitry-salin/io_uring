@@ -264,9 +264,7 @@ def unsafe_decode_result[
 
 
 @inline(.nodebug)
-def unsafe_decode_ptr(
-    unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]
-) raises Errno:
+def unsafe_decode_ptr(unsafe_ptr: ImmPointer[c_void, _]) raises Errno:
     """Unsafely checks for an error in the result of a syscall that encodes
     a pointer on success.
 

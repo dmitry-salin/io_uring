@@ -63,23 +63,6 @@ struct Cq[type: CQE](Boolable, Movable, Sized):
         self.cqe_head = self._head[]
         self.cqe_tail = self._tail[]
 
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing Cq into a new one.
-
-        Args:
-            move: The existing Cq.
-        """
-        self._head = move._head
-        self._tail = move._tail
-        self.flags = move.flags
-        self.overflow = move.overflow
-        self.cqes = move.cqes
-        self.cqe_head = move.cqe_head
-        self.cqe_tail = move.cqe_tail
-        self.ring_mask = move.ring_mask
-        self.ring_entries = move.ring_entries
-
     # ===-------------------------------------------------------------------===#
     # Trait implementations
     # ===-------------------------------------------------------------------===#
@@ -155,8 +138,9 @@ struct CqPtr[type: CQE, cq_origin: MutOrigin](
             self.cq[].cqe_head & self.cq[].ring_mask
         )
         self.cq[].cqe_head += 1
-        var mut_ptr = rebind[Pointer[Cqe[Self.type], origin]](ptr)
-        return mut_ptr[]
+        # SAFETY: the entry is in the ring's mapping, which outlives the borrowed
+        # queue. The kernel can't reuse it until `self` publishes the new head.
+        return ptr.unsafe_origin_cast[origin]()[]
 
     # ===------------------------------------------------------------------=== #
     # Trait implementations

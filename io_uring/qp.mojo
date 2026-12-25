@@ -113,18 +113,6 @@ struct IoUring[
         self.mem^.__deinit__()
         self.fd^.__deinit__()
 
-    @inline(.always)
-    def __init__(out self, *, deinit move: Self):
-        """Moves data of an existing IoUring into a new one.
-
-        Args:
-            move: The existing IoUring.
-        """
-        self._sq = move._sq^
-        self._cq = move._cq^
-        self.fd = move.fd^
-        self.mem = move.mem^
-
     # ===-------------------------------------------------------------------===#
     # Methods
     # ===-------------------------------------------------------------------===#
@@ -133,9 +121,10 @@ struct IoUring[
     def _resolve_setup_flags(
         flags: IoUringSetupFlags,
     ) raises -> IoUringSetupFlags:
-        comptime assert (
-            Self.polling is not SQPOLL
-        ), "SQPOLL mode is disabled because Mojo does not have atomic fence"
+        comptime assert Self.polling is not SQPOLL, (
+            "SQPOLL mode is disabled because the submission path does not issue"
+            " the fence it requires"
+        )
 
         comptime required = (
             Self.sqe.setup_flags
@@ -224,9 +213,9 @@ struct IoUring[
         if submitted == 0:
             return False
 
-        # FIXME: Need to use atomic fence here to ensure the kernel
-        # can see the store to the `self._sq._tail` before we read the flags.
-        # [Reference]: https://github.com/modularml/mojo/issues/3162.
+        # FIXME: SQPOLL needs a sequentially consistent `std.atomic.fence` here,
+        # so that the kernel sees the store to `self._sq._tail` before we read
+        # the flags. Until it is added and tested, SQPOLL doesn't compile.
 
         if unlikely(Bool(self._sq.flags() & IoUringSqFlags.NEED_WAKEUP)):
             flags |= IoUringEnterFlags.SQ_WAKEUP
