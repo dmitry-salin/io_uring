@@ -16,7 +16,7 @@ def main() raises:
     var reader = PositionedReader()
     # One allocation per range, returned in request order.
     ref [head, tail] = reader.read_many_exact_at(
-        file, [FileRange(0, n), FileRange(Int64(size - n), n)]
+        file, [FileRange(0, n), FileRange(size - n, n)]
     )
     print("read", len(head), "+", len(tail), "bytes with", reader.method())
 

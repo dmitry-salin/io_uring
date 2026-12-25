@@ -47,7 +47,7 @@ index d5169f0..96e31e3 100644
 -    var magic = file.read_bytes(4)
 +    var reader = PositionedReader(allow_fallback=True)
 +    ref [magic, tail] = reader.read_many_exact_at(
-+        file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
++        file, [FileRange(0, 4), FileRange(Int(size) - 8, 8)]
 +    )
      if magic != [UInt8(80), 65, 82, 49]:
          raise Error(path + ": unsupported or invalid Parquet magic")
@@ -62,12 +62,12 @@ index d5169f0..96e31e3 100644
          raise Error(path + ": footer length exceeds file bounds or limit")
 -    _ = file.seek(Int(size) - 8 - Int(footer_size))
 -    var bytes = file.read_bytes(Int(footer_size))
-+    var footer_offset = Int64(size) - 8 - Int64(footer_size)
++    var footer_offset = Int(size) - 8 - Int(footer_size)
 +    var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
      if len(bytes) != Int(footer_size):
          raise Error(path + ": short Parquet footer read")
 -    return _FooterBytes(bytes^, Int64(size) - 8 - Int64(footer_size))
-+    return _FooterBytes(bytes^, footer_offset)
++    return _FooterBytes(bytes^, Int64(footer_offset))
  
  
  def _read_footer_bytes(
@@ -106,7 +106,7 @@ index 25016dd..c4b03a0 100644
          count = Int(chunk_end - offset)
 -    _ = file.seek(Int(offset))
 -    var bytes = file.read_bytes(count)
-+    var bytes = reader.read_exact_at(file, offset, count)
++    var bytes = reader.read_exact_at(file, Int(offset), count)
      if len(bytes) != count:
          raise Error("Short page-header lookahead read")
      var header = parse_page_header(bytes^, limits)

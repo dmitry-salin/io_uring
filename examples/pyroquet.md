@@ -9,11 +9,11 @@ fallback.
 ```mojo
 var reader = PositionedReader(allow_fallback=True)
 ref [magic, tail] = reader.read_many_exact_at(
-    file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
+    file, [FileRange(0, 4), FileRange(Int(size) - 8, 8)]
 )
 # Check both magic values, decode footer_size from the tail, and check it
 # against the file bounds and allocation limit. Only then read the footer.
-var footer_offset = Int64(size) - 8 - Int64(footer_size)
+var footer_offset = Int(size) - 8 - Int(footer_size)
 var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
 ```
 

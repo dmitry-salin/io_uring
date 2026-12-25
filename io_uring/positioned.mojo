@@ -22,7 +22,7 @@ from .qp import IoUring
 struct FileRange(TrivialRegisterPassable):
     """A byte offset from the start of a file and a byte count."""
 
-    var offset: Int64
+    var offset: Int
     var length: Int
 
     def _error(self, reason: String) -> Error:
@@ -37,8 +37,8 @@ struct FileRange(TrivialRegisterPassable):
         for request in requests:
             if request.offset < 0 or request.length < 0:
                 raise request._error("negative offset or length")
-            if Int64(request.length) > Int64.max - request.offset:
-                raise request._error("end offset overflows Int64")
+            if request.length > Int.max - request.offset:
+                raise request._error("end offset overflows Int")
             if request.length > Int.max - total:
                 raise request._error("total batch length overflows Int")
             total += request.length
@@ -70,7 +70,7 @@ def _pread_exact(
             fd.unsafe_fd(),
             dst.unsafe_offset(done),
             min(request.length - done, _CHUNK),
-            request.offset + Int64(done),
+            Int64(request.offset + done),
         )
         _advance(request, result, done)
 
@@ -216,7 +216,7 @@ struct _Batch(Movable):
                         self._dest[slot].unsafe_offset(done),
                         UInt(self._end[slot] - done),
                     )
-                    .offset(UInt64(offset) + UInt64(done))
+                    .offset(UInt64(offset + done))
                     .user_data(UInt64(slot))
                 )
                 queued += 1
@@ -308,7 +308,7 @@ struct PositionedReader(Movable):
         return "uring" if self._ring else "pread"
 
     def read_into_at(
-        mut self, file: FileHandle, offset: Int64, dst: MutSpan[UInt8, _]
+        mut self, file: FileHandle, offset: Int, dst: MutSpan[UInt8, _]
     ) raises:
         """Fill the entire destination, leaving the file cursor unchanged."""
         var requests: Array[FileRange, 1] = [FileRange(offset, len(dst))]
@@ -346,7 +346,7 @@ struct PositionedReader(Movable):
         self._batch.read(ring, fd, requests, packed)
 
     def read_exact_at(
-        mut self, file: FileHandle, offset: Int64, length: Int
+        mut self, file: FileHandle, offset: Int, length: Int
     ) raises -> List[UInt8]:
         """Read length bytes starting at offset without seeking the file."""
         var results = self.read_many_exact_at(file, [FileRange(offset, length)])

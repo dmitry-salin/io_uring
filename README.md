@@ -70,7 +70,7 @@ memory:
 | **One range** | `read_exact_at(file, offset, length)` | `read_into_at(file, offset, span)` |
 | **Many ranges** | `read_many_exact_at(file, ranges)` | `read_many_into_at(file, ranges, span)` |
 
-All four:
+Offsets and lengths are both `Int`. All four:
 
 - read every requested byte or raise. Reaching the end of the file early is an
   error, and the message gives the offset, length and reason.

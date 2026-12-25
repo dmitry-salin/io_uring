@@ -17,12 +17,12 @@ def check_reads(
     assert_equal(first, [UInt8(97), 98])
     assert_equal(last, [UInt8(101), 102])
     assert_equal(reader.read_exact_at(file, 1, 3), [UInt8(98), 99, 100])
-    assert_equal(len(reader.read_exact_at(file, Int64.max, 0)), 0)
+    assert_equal(len(reader.read_exact_at(file, Int.max, 0)), 0)
     assert_equal(len(reader.read_many_exact_at(file, [])), 0)
 
     var ranges = List[FileRange]()
     for i in range(99):
-        ranges.append(FileRange(Int64(i % 5), 2))
+        ranges.append(FileRange(i % 5, 2))
     ranges.append(FileRange(20, 0))
     var buffers = reader.read_many_exact_at(file, Span(ranges))
     for i in range(99):
@@ -55,7 +55,7 @@ def check_reads(
     with assert_raises(contains="offset 0, length -1"):
         _ = reader.read_exact_at(file, 0, -1)
     with assert_raises(contains="end offset overflows"):
-        _ = reader.read_exact_at(file, Int64.max, 1)
+        _ = reader.read_exact_at(file, Int.max, 1)
     # Must reject the entire batch before allocating the first buffer.
     with assert_raises(contains="total batch length overflows"):
         _ = reader.read_many_exact_at(
@@ -72,7 +72,7 @@ def check_into(mut reader: PositionedReader, mut file: FileHandle) raises:
     for i in range(103):
         var pos = (i * 17) % 5
         var n = i % 3
-        requests.append(FileRange(Int64(pos), n))
+        requests.append(FileRange(pos, n))
         for j in range(n):
             expected.append(UInt8(97 + pos + j))
     var n = len(expected)
@@ -85,7 +85,7 @@ def check_into(mut reader: PositionedReader, mut file: FileHandle) raises:
     with assert_raises(contains="Destination length"):
         reader.read_many_into_at(file, Span(requests), Span(data))
     var saved = requests[101]
-    requests[101] = FileRange(Int64.max, 2)
+    requests[101] = FileRange(Int.max, 2)
     with assert_raises(contains="overflows"):
         reader.read_many_into_at(file, Span(requests), dst)
     with assert_raises(contains="negative"):
@@ -103,7 +103,7 @@ def check_into(mut reader: PositionedReader, mut file: FileHandle) raises:
         assert_equal(reader.read_exact_at(file, 1, 1), [UInt8(98)])
     requests[101] = saved
     reader.read_many_into_at(file, Span(requests), dst)
-    reader.read_into_at(file, Int64.max, dst[:0])
+    reader.read_into_at(file, Int.max, dst[:0])
     reader.read_many_into_at(file, Span(requests)[:0], dst[:0])
     for i in range(n):
         assert_equal(dst[i], expected[i])
@@ -168,7 +168,7 @@ def check_large_ranges(mut reader: PositionedReader, path: String) raises:
     reader.read_many_into_at(file, Span(ranges), Span(flat)[1 : n + 1])
     var at = 1
     for i in range(len(ranges)):
-        var pos = Int(ranges[i].offset)
+        var pos = ranges[i].offset
         var length = ranges[i].length
         assert_equal(len(separate[i]), length)
         for j in range(length):
