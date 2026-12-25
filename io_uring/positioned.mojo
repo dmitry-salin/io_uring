@@ -5,6 +5,7 @@ from std.io.file_descriptor import RawFileDescriptor
 
 from linux_raw.x86_64.general import __NR_pread64
 from linux_raw.x86_64.syscall import syscall
+from mojix.ctypes import c_void
 from mojix.errno import Errno
 from mojix.fd import Fd
 from mojix.io_uring import (
@@ -126,47 +127,6 @@ def _complete_round[
         raise Error(t"io_uring completion wait: errno {-wait_error}")
 
 
-def _ring_exact(
-    mut ring: IoUring[],
-    fd: Fd[_],
-    requests: Span[FileRange, _],
-    mut buffers: List[List[UInt8]],
-) raises:
-    for start in range(0, len(requests), _DEPTH):
-        var count = min(_DEPTH, len(requests) - start)
-        var done = List[Int](length=count, fill=0)
-        var results = List[Int](length=count, fill=0)
-        while True:
-            var sq = ring.sq()
-            var queued = 0
-            for i in range(count):
-                var request = requests[start + i]
-                var remaining = request.length - done[i]
-                if remaining:
-                    var ptr = (
-                        buffers[start + i].unsafe_ptr().unsafe_offset(done[i])
-                    )
-                    _ = (
-                        Read(
-                            sq.__next__(),
-                            fd,
-                            ptr.unsafe_bitcast[Int8](),
-                            UInt(min(_CHUNK, remaining)),
-                        )
-                        .offset(UInt64(request.offset) + UInt64(done[i]))
-                        .user_data(UInt64(i))
-                    )
-                    queued += 1
-            if queued == 0:
-                break
-            _complete_round(ring, queued, results)
-            # All addresses are retired, even if _advance raises on the first CQE.
-            for i in range(count):
-                var request = requests[start + i]
-                if done[i] < request.length:
-                    _advance(request, results[i], done[i])
-
-
 def _pread_many(
     fd: Fd[_], requests: Span[FileRange, _], dst: MutSpan[UInt8, _]
 ) raises:
@@ -177,75 +137,139 @@ def _pread_many(
         cursor += request.length
 
 
-struct _Batch(Movable):
-    """Reusable per-request state. No destination survives a call."""
+comptime _Address = MutPointer[c_void, MutUntrackedOrigin]
 
+
+struct _Batch(Movable):
+    """Reusable queue slots. No destination survives a call.
+
+    Each slot reads one piece of at most _CHUNK bytes. A long range spreads
+    over many slots, and a finished slot takes the next piece in request order.
+    """
+
+    comptime _IDLE = -1
+
+    var _request: List[Int]
+    """Index of the range each slot is reading, or _IDLE."""
     var _done: List[Int]
+    """Position within that range of the slot's next byte."""
+    var _end: List[Int]
+    """Position within that range where the slot's piece ends."""
+    var _dest: List[_Address]
+    """Destination of that range's first byte."""
     var _results: List[Int]
-    var _starts: List[Int]
 
     def __init__(out self, depth: Int):
+        self._request = List[Int](length=depth, fill=Self._IDLE)
         self._done = List[Int](length=depth, fill=0)
+        self._end = List[Int](length=depth, fill=0)
+        self._dest = List[_Address](length=depth, fill=_Address.unsafe_dangling())
         self._results = List[Int](length=depth, fill=0)
-        self._starts = List[Int](length=depth, fill=0)
 
-    def read(
+    def read[
+        Dest: def(Int, Int) -> _Address
+    ](
         mut self,
         mut ring: IoUring[],
         fd: Fd[_],
         requests: Span[FileRange, _],
-        dst: MutSpan[UInt8, _],
+        dest: Dest,
     ) raises:
-        # The caller validated the complete layout before borrowing dst.
-        debug_assert(FileRange.total_bytes(requests) == len(dst))
-        var depth = len(self._done)
-        var cursor = 0
-        var base = dst.unsafe_ptr().unsafe_bitcast[Int8]()
-        for start in range(0, len(requests), depth):
-            var count = min(depth, len(requests) - start)
-            for i in range(count):
-                self._done[i] = 0
-                self._starts[i] = cursor
-                cursor += requests[start + i].length
-            while True:
-                var sq = ring.sq()
-                var queued = 0
-                for i in range(count):
-                    var request = requests[start + i]
-                    var done = self._done[i]
-                    if done == request.length:
+        """Read every range. The caller has validated them.
+
+        dest maps a range's index, and the summed length of the ranges before
+        it, to storage that holds the whole range and outlives this call.
+        """
+        var depth = len(self._request)
+        # A call that raised can leave slots occupied.
+        for slot in range(depth):
+            self._request[slot] = Self._IDLE
+        var next = 0
+        var start = 0
+        var before = 0
+        while True:
+            var sq = ring.sq()
+            var queued = 0
+            for slot in range(depth):
+                if self._request[slot] == Self._IDLE:
+                    while (
+                        next < len(requests) and start == requests[next].length
+                    ):
+                        before += start
+                        start = 0
+                        next += 1
+                    if next == len(requests):
                         continue
-                    # SAFETY: validated prefix sums partition the stable
-                    # destination. A failed round drains all submitted reads.
-                    var dest = base.unsafe_offset(self._starts[i] + done)
-                    _ = (
-                        Read(
-                            sq.__next__(),
-                            fd,
-                            dest,
-                            UInt(min(_CHUNK, request.length - done)),
-                        )
-                        .offset(UInt64(request.offset) + UInt64(done))
-                        .user_data(UInt64(i))
+                    self._request[slot] = next
+                    self._dest[slot] = dest(next, before)
+                    self._done[slot] = start
+                    start += min(_CHUNK, requests[next].length - start)
+                    self._end[slot] = start
+                var done = self._done[slot]
+                var offset = requests[self._request[slot]].offset
+                # SAFETY: pieces are disjoint and lie within storage that dest
+                # keeps alive. A failed round drains all submitted reads.
+                _ = (
+                    Read(
+                        sq.__next__(),
+                        fd,
+                        self._dest[slot].unsafe_offset(done),
+                        UInt(self._end[slot] - done),
                     )
-                    queued += 1
-                if not queued:
-                    break
-                _complete_round(ring, queued, self._results)
-                for i in range(count):
-                    var request = requests[start + i]
-                    if self._done[i] < request.length:
-                        _advance(request, self._results[i], self._done[i])
+                    .offset(UInt64(offset) + UInt64(done))
+                    .user_data(UInt64(slot))
+                )
+                queued += 1
+            if not queued:
+                return
+            _complete_round(ring, queued, self._results)
+            self._settle(requests)
+
+    def _settle(mut self, requests: Span[FileRange, _]) raises:
+        """Record progress and free finished slots. Raise the first failure."""
+        var failed = Self._IDLE
+        for slot in range(len(self._request)):
+            var index = self._request[slot]
+            if index == Self._IDLE:
+                continue
+            var result = self._results[slot]
+            if result > 0:
+                _advance(requests[index], result, self._done[slot])
+                if self._done[slot] >= self._end[slot]:
+                    self._request[slot] = Self._IDLE
+            elif result != Int(Errno.EINTR.id):
+                if failed == Self._IDLE or self._precedes(slot, failed):
+                    failed = slot
+        if failed == Self._IDLE:
+            return
+        if self._results[failed] == 0:
+            # An earlier piece of this range is still short, so the file ends
+            # there or later. Read on until it reports where.
+            for slot in range(len(self._request)):
+                if self._request[slot] == self._request[
+                    failed
+                ] and self._precedes(slot, failed):
+                    return
+        _advance(
+            requests[self._request[failed]],
+            self._results[failed],
+            self._done[failed],
+        )
+
+    def _precedes(self, a: Int, b: Int) -> Bool:
+        if self._request[a] != self._request[b]:
+            return self._request[a] < self._request[b]
+        return self._done[a] < self._done[b]
 
 
 struct PositionedReader(Movable):
     """Reusable exact reader. Ring setup failure selects synchronous pread."""
 
     var _ring: Optional[IoUring[]]
-    var _batch: Optional[_Batch]
+    var _batch: _Batch
 
     def __init__(out self, *, require_ring: Bool = False) raises:
-        self._batch = None
+        self._batch = _Batch(_DEPTH)
         try:
             self._ring = IoUring[](sq_entries=_DEPTH)
         except err:
@@ -260,7 +284,7 @@ struct PositionedReader(Movable):
 
     def __init__(out self, *, _ring: NoneType):
         self._ring = None
-        self._batch = None
+        self._batch = _Batch(_DEPTH)
 
     def method(self) -> StaticString:
         """Return the backend selected when this reader was opened."""
@@ -293,9 +317,16 @@ struct PositionedReader(Movable):
         guard case .some(ref ring) = self._ring else:
             _pread_many(fd, requests, dst)
             return
-        if not self._batch:
-            self._batch = _Batch(_DEPTH)
-        self._batch.value().read(ring, fd, requests, dst)
+        var base = (
+            dst.unsafe_ptr()
+            .unsafe_bitcast[c_void]()
+            .unsafe_origin_cast[MutUntrackedOrigin]()
+        )
+
+        def packed(index: Int, before: Int) {imm base} -> _Address:
+            return base.unsafe_offset(before)
+
+        self._batch.read(ring, fd, requests, packed)
 
     def read_exact_at(
         mut self, file: FileHandle, offset: Int64, length: Int
@@ -325,7 +356,17 @@ struct PositionedReader(Movable):
         )
         var fd = Fd[origin_of(file)](unsafe_fd=RawFileDescriptor(file)._raw())
         if case .some(ref ring) = self._ring:
-            _ring_exact(ring, fd, requests, buffers)
+
+            def separate(index: Int, before: Int) {imm buffers} -> _Address:
+                return (
+                    buffers[index]
+                    .unsafe_ptr()
+                    .unsafe_bitcast[c_void]()
+                    .unsafe_mut_cast[True]()
+                    .unsafe_origin_cast[MutUntrackedOrigin]()
+                )
+
+            self._batch.read(ring, fd, requests, separate)
         else:
             for i in range(len(requests)):
                 _pread_exact(fd, requests[i], buffers[i].unsafe_ptr())

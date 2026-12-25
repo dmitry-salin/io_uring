@@ -142,6 +142,53 @@ def check_chunk_boundary(mut reader: PositionedReader, path: String) raises:
     assert_equal(flat[chunk + 4], 29)
 
 
+def check_large_ranges(mut reader: PositionedReader, path: String) raises:
+    # 41 pieces refill the 32 slots, and the last piece is short.
+    comptime chunk = 1024 * 1024
+    comptime size = 40 * chunk + 12345
+    var data = List[UInt8](length=size, fill=0)
+    for i in range(size):
+        # Bytes that repeat at neither the piece nor the queue length.
+        data[i] = UInt8((i * 31 + (i >> 11)) & 255)
+    var writer = open(path, "w")
+    writer.write_bytes(data)
+    writer^.close()
+    var file = open(path, "r")
+
+    var ranges: Array[FileRange, 4] = [
+        FileRange(size - 5, 5),
+        FileRange(3, size - 3),
+        FileRange(9, 0),
+        FileRange(chunk - 1, 2 * chunk),
+    ]
+    var separate = reader.read_many_exact_at(file, Span(ranges))
+    var n = FileRange.total_bytes(Span(ranges))
+    var flat = List[UInt8](length=n + 2, fill=29)
+    reader.read_many_into_at(file, Span(ranges), Span(flat)[1 : n + 1])
+    var at = 1
+    for i in range(len(ranges)):
+        var pos = Int(ranges[i].offset)
+        var length = ranges[i].length
+        assert_equal(len(separate[i]), length)
+        for j in range(length):
+            if separate[i][j] != data[pos + j] or flat[at + j] != data[pos + j]:
+                raise Error(t"wrong byte {j} in range {i}")
+        at += length
+    assert_equal(flat[0], 29)
+    assert_equal(flat[n + 1], 29)
+
+    # Pieces past the end fail in the same round as the short one. The error
+    # must still give the position where the file ends.
+    var expected = String(t"unexpected EOF after {size - 7} bytes")
+    with assert_raises(contains=expected):
+        _ = reader.read_exact_at(file, 7, size + 5 * chunk)
+    with assert_raises(contains=expected):
+        _ = reader.read_many_exact_at(
+            file, [FileRange(0, 1), FileRange(7, size + 5 * chunk)]
+        )
+    assert_equal(reader.read_exact_at(file, 0, 1)[0], data[0])
+
+
 def main() raises:
     var directory = mkdtemp()
     var path = directory + "/reads"
@@ -160,6 +207,8 @@ def main() raises:
         check_into(ring, file)
         check_chunk_boundary(sync, path)
         check_chunk_boundary(ring, path)
+        check_large_ranges(sync, path)
+        check_large_ranges(ring, path)
     finally:
         remove(path)
         rmdir(directory)

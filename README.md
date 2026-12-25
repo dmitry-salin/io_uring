@@ -110,9 +110,10 @@ accelerator shares the memory, finish its work on the span before refilling it.
 
 ### How reads are split
 
-The ring holds up to 32 reads of at most 1 MiB each. Every range in a batch has
-one read in flight at a time, so a range over 1 MiB is read piece by piece. To
-read one large range in parallel, pass it as several smaller ranges.
+The reader splits ranges into pieces of at most 1 MiB and keeps up to 32 in
+flight, taking the next pieces as others finish. One large range is therefore
+read in parallel, and there's no need to split it yourself. `pread64` reads one
+piece at a time.
 
 ## Use a ring directly
 
