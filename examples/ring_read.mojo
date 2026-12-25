@@ -31,7 +31,8 @@ def main() raises:
     for cqe in ring.cq(wait_nr=0):
         if cqe.res < 0:
             raise Error(
-                t"request {cqe.user_data}: {Errno(negated_errno=Int16(cqe.res))}"
+                t"request {cqe.user_data}:"
+                t" {Errno(negated_errno=Int16(cqe.res))}"
             )
         print("request", cqe.user_data, "read", cqe.res, "bytes")
 

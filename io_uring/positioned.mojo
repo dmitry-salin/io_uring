@@ -162,7 +162,9 @@ struct _Batch(Movable):
         self._request = List[Int](length=depth, fill=Self._IDLE)
         self._done = List[Int](length=depth, fill=0)
         self._end = List[Int](length=depth, fill=0)
-        self._dest = List[_Address](length=depth, fill=_Address.unsafe_dangling())
+        self._dest = List[_Address](
+            length=depth, fill=_Address.unsafe_dangling()
+        )
         self._results = List[Int](length=depth, fill=0)
 
     def read[

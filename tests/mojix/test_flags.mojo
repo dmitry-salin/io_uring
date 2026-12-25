@@ -55,9 +55,9 @@ def main() raises:
     check(IoUringSendFlags.POLL_FIRST, IoUringSendFlags.FIXED_BUF)
     check(IoUringRecvFlags.POLL_FIRST, IoUringRecvFlags.MULTISHOT)
     # These types name a single flag.
-    check(IoUringRegisterFlags.REGISTER_USE_REGISTERED_RING, {bits=1})
-    check(IoUringFsyncFlags.DATASYNC, {bits=2})
-    check(IoUringAcceptFlags.MULTISHOT, {bits=2})
+    check(IoUringRegisterFlags.REGISTER_USE_REGISTERED_RING, {bits = 1})
+    check(IoUringFsyncFlags.DATASYNC, {bits = 2})
+    check(IoUringAcceptFlags.MULTISHOT, {bits = 2})
 
     comptime combined = RecvFlags.PEEK | RecvFlags.DONTWAIT
     comptime assert combined.bits() == 66

@@ -9,6 +9,7 @@ from .types import (
     SocketAddrStor,
     SocketAddrV4,
 )
+from mojix.errno import Errno
 from mojix.fd import OwnedFd, FileDescriptor
 
 
@@ -16,7 +17,7 @@ from mojix.fd import OwnedFd, FileDescriptor
 def socket(
     domain: AddrFamily,
     type: SocketType,
-) raises -> OwnedFd[False]:
+) raises Errno -> OwnedFd[False]:
     """Creates a socket.
     [Linux]: https://man7.org/linux/man-pages/man2/socket.2.html.
     """
@@ -28,7 +29,7 @@ def socket(
     domain: AddrFamily,
     type: SocketType,
     protocol: Protocol,
-) raises -> OwnedFd[False]:
+) raises Errno -> OwnedFd[False]:
     """Creates a socket.
     [Linux]: https://man7.org/linux/man-pages/man2/socket.2.html.
     """
@@ -41,7 +42,7 @@ def socket(
     type: SocketType,
     flags: SocketFlags,
     protocol: Protocol,
-) raises -> OwnedFd[False]:
+) raises Errno -> OwnedFd[False]:
     """Creates a socket.
     [Linux]: https://man7.org/linux/man-pages/man2/socket.2.html.
     """
@@ -51,7 +52,7 @@ def socket(
 @inline(.always)
 def bind[
     Fd: FileDescriptor, Addr: SocketAddrStor
-](fd: Fd, ref addr: Addr) raises:
+](fd: Fd, ref addr: Addr) raises Errno:
     """Binds a socket to an address.
     [Linux]: https://man7.org/linux/man-pages/man2/bind.2.html.
     """
@@ -60,7 +61,9 @@ def bind[
 
 
 @inline(.always)
-def bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
+def bind[
+    Fd: FileDescriptor, Addr: SocketAddr
+](fd: Fd, ref addr: Addr) raises Errno:
     """Binds a socket to an address.
     [Linux]: https://man7.org/linux/man-pages/man2/bind.2.html.
     """
@@ -68,7 +71,7 @@ def bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
 
 
 @inline(.always)
-def listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises:
+def listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises Errno:
     """Enables listening for incoming connections.
     [Linux]: https://man7.org/linux/man-pages/man2/listen.2.html.
     """

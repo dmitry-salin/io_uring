@@ -153,8 +153,10 @@ file^.close()
 
 Things to know:
 
-- **Failures don't raise.** A failed operation has a negative errno in
-  `cqe.res`. `submit_and_wait` only raises if the submission itself fails.
+- **Failed operations don't raise.** They complete with a negative errno in
+  `cqe.res`. `submit_and_wait` and `cq` raise if the system call itself fails.
+  The error is an `Errno`, so you can write
+  `except e: if e is Errno.ETIME: ...` with `Errno` from `mojix.errno`.
 - **Completions arrive in any order.** Set `user_data` to tell them apart.
 - **Transfers can be short.** `cqe.res` is the byte count, which may be less
   than you asked for. One operation moves at most 4 GiB, so a longer span is

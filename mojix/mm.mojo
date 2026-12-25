@@ -1,6 +1,6 @@
 from .ctypes import c_void, c_uint
 from .fd import FileDescriptor, NoFd
-from .errno import unsafe_decode_ptr, unsafe_decode_none
+from .errno import Errno, unsafe_decode_ptr, unsafe_decode_none
 from .flags import BitFlags
 from linux_raw.x86_64.general import *
 from linux_raw.x86_64.general import __NR_mmap, __NR_munmap, __NR_madvise
@@ -20,7 +20,7 @@ def mmap[
     flags: MapFlags,
     fd: Fd,
     offset: UInt64,
-) raises -> Pointer[c_void, MutUntrackedOrigin]:
+) raises Errno -> Pointer[c_void, MutUntrackedOrigin]:
     """Unsafely creates a file-backed memory mapping.
     [Linux]: https://man7.org/linux/man-pages/man2/mmap.2.html.
 
@@ -61,7 +61,7 @@ def mmap_anonymous(
     len: UInt,
     prot: ProtFlags,
     flags: MapFlags,
-) raises -> Pointer[c_void, MutUntrackedOrigin]:
+) raises Errno -> Pointer[c_void, MutUntrackedOrigin]:
     """Unsafely creates an anonymous memory mapping.
     [Linux]: https://man7.org/linux/man-pages/man2/mmap.2.html.
 
@@ -95,7 +95,7 @@ def mmap_anonymous(
 @inline(.always)
 def munmap(
     *, unsafe_ptr: Pointer[c_void, MutUntrackedOrigin], len: UInt
-) raises:
+) raises Errno:
     """Unsafely removes a memory mapping.
     [Linux]: https://man7.org/linux/man-pages/man2/mmap.2.html.
 
@@ -121,7 +121,7 @@ def madvise(
     unsafe_ptr: Pointer[c_void, MutUntrackedOrigin],
     len: UInt,
     advice: Advice,
-) raises:
+) raises Errno:
     """Unsafely declares the expected access pattern for the memory mapping.
     [Linux]: https://man7.org/linux/man-pages/man2/madvise.2.html.
 

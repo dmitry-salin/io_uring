@@ -1,6 +1,7 @@
 from .mm import Region
 from .utils import _atomic_store
 from mojix.ctypes import c_void
+from mojix.errno import Errno
 from mojix.fd import OwnedFd
 from mojix.io_uring import (
     IoUringBufReg,
@@ -60,7 +61,7 @@ struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):
         bgid: UInt16,
         entries: UInt16,
         entry_size: UInt32,
-    ) raises:
+    ) raises Errno:
         _size_eq[io_uring_buf, 16]()
         _align_eq[io_uring_buf, 8]()
         var ring_size = (
@@ -116,11 +117,11 @@ struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):
         except:
             pass
 
-    def unregister(deinit self) raises:
+    def unregister(deinit self) raises Errno:
         """Unregister the buffers and free them.
 
         Raises:
-            If the kernel refuses. The memory is then leaked, because the
+            `Errno` if the kernel refuses. The memory is then leaked, because the
             kernel may still write to it.
         """
         Self._release(self._fd[], self.bgid, self._mem^)
@@ -128,7 +129,7 @@ struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):
     @staticmethod
     def _release(
         fd: OwnedFd[Self.is_registered], bgid: UInt16, var mem: Region
-    ) raises:
+    ) raises Errno:
         var reg = IoUringBufReg(bgid=bgid)
         try:
             var res = io_uring_register(
@@ -140,7 +141,7 @@ struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):
             debug_assert(res == 0, "failed to unregister buffer ring")
         except err:
             mem^.leak()
-            raise err^
+            raise err
 
     # ===------------------------------------------------------------------===#
     # Operator dunders

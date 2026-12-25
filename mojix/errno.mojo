@@ -145,7 +145,7 @@ struct Errno(TrivialRegisterPassable, Writable):
     comptime EUSERS = Self(errno=EUSERS)
     comptime EWOULDBLOCK = Self(errno=EWOULDBLOCK)
     comptime EXDEV = Self(errno=EXDEV)
-    comptime EXFULL = Self(errno=EXDEV)
+    comptime EXFULL = Self(errno=EXFULL)
 
     var id: Int16
     """The error number."""
@@ -162,18 +162,6 @@ struct Errno(TrivialRegisterPassable, Writable):
             errno: The error number.
         """
         self = Self(negated_errno=-Int16(errno))
-
-    @inline(.nodebug)
-    def __init__(out self, *, error: Error) raises:
-        """Constructs an Errno from the Error message.
-
-        Args:
-            error: The Error message.
-
-        Raises:
-            If the given Error message cannot be parsed as an integer value.
-        """
-        self = Self(negated_errno=Int16(Int(String(error))))
 
     @inline(.nodebug)
     def __init__(out self, *, negated_errno: Int16):
@@ -234,11 +222,11 @@ struct Errno(TrivialRegisterPassable, Writable):
 
 
 @inline(.nodebug)
-def _check_for_errors(raw: Scalar[DType.int64]) raises:
+def _check_for_errors(raw: Scalar[DType.int64]) raises Errno:
     if raw < 0:
         # Linux returns negated error numbers in the range `[-4095; 0)`.
         debug_assert(raw >= -4095, "error number out of range")
-        raise String(raw)
+        raise Errno(negated_errno=raw.cast[DType.int16]())
 
 
 @inline(.nodebug)
@@ -249,7 +237,7 @@ def _zero_result(raw: Scalar[DType.int64]):
 @inline(.nodebug)
 def unsafe_decode_result[
     type: DType
-](raw: Scalar[DType.int64]) raises -> Scalar[type]:
+](raw: Scalar[DType.int64]) raises Errno -> Scalar[type]:
     """Unsafely checks for an error in the result of a syscall that encodes
     the value of the specified type on success.
 
@@ -276,7 +264,9 @@ def unsafe_decode_result[
 
 
 @inline(.nodebug)
-def unsafe_decode_ptr(unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]) raises:
+def unsafe_decode_ptr(
+    unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]
+) raises Errno:
     """Unsafely checks for an error in the result of a syscall that encodes
     a pointer on success.
 
@@ -293,7 +283,7 @@ def unsafe_decode_ptr(unsafe_ptr: Pointer[c_void, MutUntrackedOrigin]) raises:
 
 
 @inline(.nodebug)
-def unsafe_decode_none(raw: Scalar[DType.int64]) raises:
+def unsafe_decode_none(raw: Scalar[DType.int64]) raises Errno:
     """Unsafely checks for an error in the result of a syscall that encodes
     a `NoneType` value on success.
 
@@ -310,4 +300,4 @@ def unsafe_decode_none(raw: Scalar[DType.int64]) raises:
     if raw != 0:
         # Linux returns negated error numbers in the range `[-4095; 0)`.
         debug_assert(raw >= -4095 and raw < 0, "error number out of range")
-        raise String(raw)
+        raise Errno(negated_errno=raw.cast[DType.int16]())

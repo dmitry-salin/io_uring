@@ -1,6 +1,6 @@
 from .ctypes import c_void
 from .fd import UnsafeFd, IoUringFileDescriptor, OwnedFd
-from .errno import unsafe_decode_result
+from .errno import Errno, unsafe_decode_result
 from .flags import BitFlags
 from .utils import _aligned_u64, _align_eq, _size_eq
 from linux_raw.x86_64.io_uring import *
@@ -17,7 +17,7 @@ from std.memory import Pointer
 @inline(.always)
 def io_uring_setup[
     is_registered: Bool
-](sq_entries: UInt32, mut params: IoUringParams) raises -> OwnedFd[
+](sq_entries: UInt32, mut params: IoUringParams) raises Errno -> OwnedFd[
     is_registered
 ]:
     """Sets up a context for performing asynchronous I/O.
@@ -52,7 +52,7 @@ def io_uring_setup[
 @inline(.always)
 def io_uring_register[
     Fd: IoUringFileDescriptor
-](fd: Fd, arg: RegisterArg) raises -> UInt32:
+](fd: Fd, arg: RegisterArg) raises Errno -> UInt32:
     """Registers/unregisters files or user buffers for asynchronous I/O.
     [Linux]: https://www.man7.org/linux/man-pages/man2/io_uring_register.2.html.
 
@@ -88,7 +88,7 @@ def io_uring_enter[
     min_complete: UInt32,
     flags: IoUringEnterFlags,
     arg: EnterArg,
-) raises -> UInt32:
+) raises Errno -> UInt32:
     """Initiates and/or waits for asynchronous I/O to complete.
     [Linux]: https://man7.org/linux/man-pages/man2/io_uring_enter.2.html.
 
@@ -117,7 +117,9 @@ def io_uring_enter[
 
 
 @inline(.nodebug)
-def _io_uring_enter_result[Fd: IoUringFileDescriptor](
+def _io_uring_enter_result[
+    Fd: IoUringFileDescriptor
+](
     fd: Fd,
     to_submit: UInt32,
     min_complete: UInt32,

@@ -9,7 +9,7 @@ from .types import (
 from mojix.ctypes import c_int
 from mojix.utils import _size_eq
 from mojix.fd import UnsafeFd, OwnedFd, FileDescriptor
-from mojix.errno import unsafe_decode_result, unsafe_decode_none
+from mojix.errno import Errno, unsafe_decode_result, unsafe_decode_none
 from linux_raw.utils import is_x86_64
 from linux_raw.x86_64.general import __NR_socket, __NR_bind, __NR_listen
 from linux_raw.x86_64.syscall import syscall
@@ -21,7 +21,7 @@ def _socket(
     type: SocketType,
     flags: SocketFlags,
     protocol: Protocol,
-) raises -> OwnedFd[False]:
+) raises Errno -> OwnedFd[False]:
     comptime assert is_x86_64()
     _size_eq[SocketType, c_int]()
     _size_eq[SocketFlags, c_int]()
@@ -34,7 +34,9 @@ def _socket(
 
 
 @inline(.always)
-def _bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
+def _bind[
+    Fd: FileDescriptor, Addr: SocketAddr
+](fd: Fd, ref addr: Addr) raises Errno:
     comptime assert is_x86_64()
 
     # The kernel reads the address, so the writes to it must happen first.
@@ -45,7 +47,7 @@ def _bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
 
 
 @inline(.always)
-def _listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises:
+def _listen[Fd: FileDescriptor](fd: Fd, backlog: Backlog) raises Errno:
     comptime assert is_x86_64()
     _size_eq[Backlog, c_int]()
 

@@ -35,7 +35,7 @@ struct Region(Movable):
     @inline(.always)
     def __init__[
         Fd: FileDescriptor
-    ](out self, *, fd: Fd, offset: UInt64, len: UInt) raises:
+    ](out self, *, fd: Fd, offset: UInt64, len: UInt) raises Errno:
         self.ptr = mmap(
             unsafe_ptr=None,
             len=len,
@@ -50,7 +50,7 @@ struct Region(Movable):
     @inline(.always)
     def __init__[
         is_shared: Bool = True
-    ](out self, *, len: UInt, flags: MapFlags) raises:
+    ](out self, *, len: UInt, flags: MapFlags) raises Errno:
         self.ptr = mmap_anonymous(
             unsafe_ptr=None,
             len=len,
@@ -85,7 +85,7 @@ struct Region(Movable):
 
     @inline(.always)
     @staticmethod
-    def private(out self: Self, *, len: UInt, flags: MapFlags) raises:
+    def private(out self: Self, *, len: UInt, flags: MapFlags) raises Errno:
         self = Self.__init__[is_shared=False](len=len, flags=flags)
 
     # ===-------------------------------------------------------------------===#
@@ -98,7 +98,7 @@ struct Region(Movable):
         pass
 
     @inline(.always)
-    def dontfork(self) raises:
+    def dontfork(self) raises Errno:
         madvise(unsafe_ptr=self.ptr, len=self.len, advice=Advice.DONTFORK)
 
     @inline(.always)
@@ -154,7 +154,7 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
 
     def __init__(
         out self, sq_entries: UInt32, mut params: IoUringParams
-    ) raises:
+    ) raises Errno:
         var entries = Entries(sq_entries=sq_entries, params=params)
         # FIXME: Get the actual page size value at runtime.
         comptime page_size = 4096
@@ -172,7 +172,7 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
 
         comptime HUGE_PAGE_SIZE = 1 << 21
         if sqes_size > HUGE_PAGE_SIZE or sq_cq_size > HUGE_PAGE_SIZE:
-            raise String(Errno.ENOMEM)
+            raise Errno.ENOMEM
 
         var flags = MapFlags()
         if sqes_size <= page_size:
@@ -210,6 +210,6 @@ struct MemoryMapping[sqe: SQE, cqe: CQE](Movable):
     # ===-------------------------------------------------------------------===#
 
     @inline(.always)
-    def dontfork(self) raises:
+    def dontfork(self) raises Errno:
         self.sqes_mem.dontfork()
         self.sq_cq_mem.dontfork()

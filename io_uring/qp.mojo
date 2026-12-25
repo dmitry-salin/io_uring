@@ -5,6 +5,7 @@ from .modes import PollingMode, NOPOLL, IOPOLL, SQPOLL
 from .mm import MemoryMapping, Region
 from .params import Params
 from mojix.ctypes import c_void
+from mojix.errno import Errno
 from mojix.fd import OwnedFd
 from mojix.io_uring import (
     Sqe,
@@ -161,7 +162,9 @@ struct IoUring[
             required | IoUringSetupFlags.HYBRID_IOPOLL if Self.polling
             is IOPOLL else required
         )
-        var conflicts = flags.bits() & constrained_flags.bits() & ~allowed.bits()
+        var conflicts = (
+            flags.bits() & constrained_flags.bits() & ~allowed.bits()
+        )
         if conflicts:
             raise Error(
                 t"setup flags incompatible with typed ring (mask {conflicts})"
@@ -188,13 +191,13 @@ struct IoUring[
         self._sq.sync_head()
 
     @inline(.always)
-    def submit_and_wait(mut self, *, wait_nr: UInt32) raises -> UInt32:
+    def submit_and_wait(mut self, *, wait_nr: UInt32) raises Errno -> UInt32:
         return self.submit_and_wait(wait_nr=wait_nr, arg=NO_ENTER_ARG)
 
     @inline(.always)
     def submit_and_wait(
         mut self, *, wait_nr: UInt32, arg: EnterArg
-    ) raises -> UInt32:
+    ) raises Errno -> UInt32:
         var submitted = self._sq.flush()
         var flags = IoUringEnterFlags()
 
@@ -234,18 +237,18 @@ struct IoUring[
     @inline(.always)
     def cq(
         mut self, *, wait_nr: UInt32
-    ) raises -> CqPtr[Self.cqe, origin_of(self._cq)]:
+    ) raises Errno -> CqPtr[Self.cqe, origin_of(self._cq)]:
         return self.cq(wait_nr=wait_nr, arg=NO_ENTER_ARG)
 
     @inline(.always)
     def cq(
         mut self, *, wait_nr: UInt32, arg: EnterArg
-    ) raises -> CqPtr[Self.cqe, origin_of(self._cq)]:
+    ) raises Errno -> CqPtr[Self.cqe, origin_of(self._cq)]:
         self.flush_cq(wait_nr, arg)
         return self._cq
 
     @inline(.always)
-    def flush_cq(mut self, wait_nr: UInt32, arg: EnterArg) raises:
+    def flush_cq(mut self, wait_nr: UInt32, arg: EnterArg) raises Errno:
         self._cq.sync_tail()
         var ready = len(self._cq)
         if ready < Int(wait_nr) or (ready == 0 and self.cq_needs_flush()):
@@ -272,7 +275,7 @@ struct IoUring[
             return self.cq_needs_flush()
 
     @inline(.always)
-    def register(self, arg: RegisterArg) raises -> UInt32:
+    def register(self, arg: RegisterArg) raises Errno -> UInt32:
         return io_uring_register(self.fd, arg)
 
     @inline(.always)
@@ -283,7 +286,7 @@ struct IoUring[
         min_complete: UInt32,
         flags: IoUringEnterFlags,
         arg: EnterArg,
-    ) raises -> UInt32:
+    ) raises Errno -> UInt32:
         return io_uring_enter(
             self.fd,
             to_submit=to_submit,
@@ -300,7 +303,7 @@ struct IoUring[
         entries: UInt16,
         entry_size: UInt32,
         out ring: BufRing[Self.is_registered, origin_of(self.fd)],
-    ) raises:
+    ) raises Errno:
         """Register a group of buffers, which the result owns."""
         ring = BufRing(
             self.fd, bgid=bgid, entries=entries, entry_size=entry_size
