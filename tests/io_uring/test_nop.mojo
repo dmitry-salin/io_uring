@@ -185,6 +185,7 @@ def main() raises:
     if kernel_has("skipping completions", 5, 17):
         test_nop_skip_cqe()
         test_reused_entry_is_silent()
-    test_claim_clears_extended_entry()
+    if kernel_has("SQE128", 5, 19):
+        test_claim_clears_extended_entry()
     test_cq_wait_with_partially_ready_queue()
     test_cq_timeout_with_partially_ready_queue()

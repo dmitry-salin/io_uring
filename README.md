@@ -217,7 +217,7 @@ byte count that fits it.
 | `Read`, `Write`, `Send`, `Recv`, `PositionedReader` | 5.6 |
 | Waiting with a timeout (`WaitArg`) | 5.11 |
 | Skipping completions for successful operations | 5.17 |
-| Provided buffer rings | 5.19 |
+| Provided buffer rings, `SQE128` and `CQE32` | 5.19 |
 | `SendZc` | 6.0 |
 | `is_registered=True` | 6.5 |
 | `NO_SQARRAY` | 6.6 |
