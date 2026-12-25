@@ -17,52 +17,23 @@ from mojix.io_uring import (
     IoUringSqeFlags,
     IoUringSendFlags,
 )
-from mojix.fd import NoFd, Fd, IoUringFileDescriptor
+from mojix.fd import NoFd, Fd, IoUringFileDescriptor, UnsafeFd
 from mojix.utils import _size_eq
 from std.memory import Pointer
 
 
 @inline(.always)
-def _nop_data[
-    type: SQE, origin: MutOrigin
-](ref[origin] sqe: Sqe[type]) -> ref[origin] Sqe[type]:
-    sqe.opcode = IoUringOp.NOP
-    sqe.flags = IoUringSqeFlags.CQE_SKIP_SUCCESS
-    return sqe
+def _reset(mut sqe: Sqe, op: IoUringOp, flags: IoUringSqeFlags, fd: UnsafeFd):
+    """Set the operation and clear every other field.
 
-
-@inline(.always)
-def _prep_rw[
-    Fd: IoUringFileDescriptor
-](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, len: UInt32):
+    Entries are reused, and the kernel reads fields the operation doesn't set.
+    """
     sqe.opcode = op
-    sqe.flags = Fd.SQE_FLAGS
+    sqe.flags = flags
     sqe.ioprio = 0
-    sqe.fd = fd.unsafe_fd()
+    sqe.fd = fd
     sqe.off_or_addr2_or_cmd_op = 0
-    sqe.addr_or_splice_off_in_or_msgring_cmd = addr
-    sqe.len_or_poll_flags = len
-    sqe.op_flags = 0
-    sqe.user_data = 0
-    sqe.buf_index_or_buf_group = 0
-    sqe.personality = 0
-    sqe.splice_fd_in_or_file_index_or_optlen_or_addr_len = 0
-    sqe.addr3_or_optval_or_cmd = addr3_struct()
-
-    comptime if sqe.type is SQE128:
-        sqe._big_sqe = sqe.Array(0)
-
-
-@inline(.always)
-def _prep_addr[
-    Fd: IoUringFileDescriptor
-](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, addr_len: UInt64):
-    sqe.opcode = op
-    sqe.flags = Fd.SQE_FLAGS
-    sqe.ioprio = 0
-    sqe.fd = fd.unsafe_fd()
-    sqe.off_or_addr2_or_cmd_op = addr_len
-    sqe.addr_or_splice_off_in_or_msgring_cmd = addr
+    sqe.addr_or_splice_off_in_or_msgring_cmd = 0
     sqe.len_or_poll_flags = 0
     sqe.op_flags = 0
     sqe.user_data = 0
@@ -73,6 +44,34 @@ def _prep_addr[
 
     comptime if sqe.type is SQE128:
         sqe._big_sqe = sqe.Array(0)
+
+
+@inline(.always)
+def _nop_data[
+    type: SQE, origin: MutOrigin
+](ref[origin] sqe: Sqe[type]) -> ref[origin] Sqe[type]:
+    _reset(sqe, IoUringOp.NOP, IoUringSqeFlags.CQE_SKIP_SUCCESS, NoFd)
+    return sqe
+
+
+# These reset the entry again because a caller may build a second operation on
+# an entry it has already claimed.
+@inline(.always)
+def _prep_rw[
+    Fd: IoUringFileDescriptor
+](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, len: UInt32):
+    _reset(sqe, op, Fd.SQE_FLAGS, fd.unsafe_fd())
+    sqe.addr_or_splice_off_in_or_msgring_cmd = addr
+    sqe.len_or_poll_flags = len
+
+
+@inline(.always)
+def _prep_addr[
+    Fd: IoUringFileDescriptor
+](mut sqe: Sqe, op: IoUringOp, fd: Fd, addr: UInt64, addr_len: UInt64):
+    _reset(sqe, op, Fd.SQE_FLAGS, fd.unsafe_fd())
+    sqe.off_or_addr2_or_cmd_op = addr_len
+    sqe.addr_or_splice_off_in_or_msgring_cmd = addr
 
 
 trait SqeAttrs:
