@@ -37,7 +37,8 @@ def _socket(
 def _bind[Fd: FileDescriptor, Addr: SocketAddr](fd: Fd, ref addr: Addr) raises:
     comptime assert is_x86_64()
 
-    var res = syscall[__NR_bind, Scalar[DType.int64], uses_memory=False](
+    # The kernel reads the address, so the writes to it must happen first.
+    var res = syscall[__NR_bind, Scalar[DType.int64]](
         fd.fd(), addr.addr_unsafe_ptr(), Addr.ADDR_LEN
     )
     unsafe_decode_none(res)
