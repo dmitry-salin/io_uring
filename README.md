@@ -1,171 +1,231 @@
 # io_uring
 
-This is a Linux [`io_uring`](https://unixism.net/loti/) userspace
-interface for Mojo.
+Linux [`io_uring`](https://man7.org/linux/man-pages/man7/io_uring.7.html) for
+Mojo. The library has two entry points:
 
-This repo includes source code for:
+- **`PositionedReader`** reads exact byte ranges from a file, many at a time.
+  Start here if you want bytes from a file.
+- **`IoUring`** is a thin, typed layer over the kernel's submission and
+  completion queues. Use it for sockets, writes, or control over batching.
 
-- linux_raw (Linux userspace API)
-- mojix (I/O wrappers)
-- io_uring
+This is a fork of [dmitry-salin/io_uring](https://github.com/dmitry-salin/io_uring).
 
-## Exact positioned reads
+## Requirements
 
-With an open `FileHandle`, use one reader for independent ranges and any reads
-that depend on their contents. In Pyroquet's footer reader, `size` has already
-passed the minimum file-size check.
+- Linux on x86-64, kernel 5.6 or later for reads
+- Mojo 1.3.0
+- A host that permits io_uring. Many container sandboxes block it.
+
+Some features need a newer kernel. See [kernel versions](#kernel-versions).
+
+## Install
+
+Install [Pixi](https://pixi.sh), then build the packages from a checkout:
+
+```sh
+git clone https://github.com/Str-Gen/io_uring.git
+cd io_uring
+pixi run build
+```
+
+This writes `io_uring.mojoc`, `mojix.mojoc` and `linux_raw.mojoc` to `build/`.
+Your program needs all three, so pass that directory to Mojo:
+
+```sh
+mojo run -I path/to/io_uring/build your_program.mojo
+```
+
+## Read ranges from a file
 
 ```mojo
 from io_uring import FileRange, PositionedReader
 
-var reader = PositionedReader()
-ref [magic, tail] = reader.read_many_exact_at(
-    file, [FileRange(0, 4), FileRange(Int64(size) - 8, 8)]
-)
+
+def main() raises:
+    var file = open("README.md", "r")
+    var reader = PositionedReader()
+
+    # One range, returned as a List[UInt8].
+    var start = reader.read_exact_at(file, 0, 8)
+
+    # Several ranges in one batch, returned in request order.
+    ref [a, b] = reader.read_many_exact_at(
+        file, [FileRange(0, 4), FileRange(16, 32)]
+    )
+    print(len(start), len(a), len(b))
 ```
 
-Pyroquet checks both magic values, decodes `footer_size` from the trailer, and
-checks it against the file bounds and allocation limit. Only then does it read
-the body with the same reader.
+[examples/read_ranges.mojo](examples/read_ranges.mojo) is a longer version you
+can run on any file:
 
-```mojo
-var footer_offset = Int64(size) - 8 - Int64(footer_size)
-var bytes = reader.read_exact_at(file, footer_offset, Int(footer_size))
+```sh
+pixi run mojo run -I . examples/read_ranges.mojo README.md
 ```
 
-A single read returns an owned `List[UInt8]` that a parser can take as `bytes^`.
-A batch returns an owned `List[List[UInt8]]` in request order.
-`ref [magic, tail]` borrows the two buffers for inspection. Keep the outer
-list and use `pop()` to move a buffer out. Overlapping and duplicate ranges
-have independent buffers. Both calls preserve the file cursor.
+There are four read methods. Choose by the number of ranges and by who owns the
+memory:
 
-Offsets are `Int64`, lengths are `Int`, and a zero-length range or empty batch
-succeeds. The reader validates every range before allocating the output.
-It continues positive short reads at the next byte and raises on premature EOF
-or an OS read error. Each ring submission covers up to 32 independent reads of
-at most 1 MiB each. The full returned byte count still has to fit in memory.
+| | New memory | Your memory |
+| --- | --- | --- |
+| **One range** | `read_exact_at(file, offset, length)` | `read_into_at(file, offset, span)` |
+| **Many ranges** | `read_many_exact_at(file, ranges)` | `read_many_into_at(file, ranges, span)` |
 
-`PositionedReader()` owns a private ring and selects synchronous `pread64` if
-ring setup fails. To require real ring I/O in a test or benchmark, construct
-`PositionedReader(require_ring=True)`. To select `pread64` explicitly, use
-`PositionedReader.synchronous()`. Each call finishes all submitted reads before
-returning or raising, so the reader can be reused after a file error.
+All four:
 
-### Reuse caller storage
+- read every requested byte or raise. Reaching the end of the file early is an
+  error, and the message gives the offset, length and reason.
+- check every range before reading anything.
+- leave the file cursor where it was.
+- wait for every read they started before returning or raising, so you can reuse
+  the reader and your memory straight away.
 
-Use `read_into_at(file, offset, destination)` for a single exact span or
-`read_many_into_at` to concatenate ranges in request order. The latter
-validates **all** offsets and lengths and requires an exact fit before
-submitting any reads. Slice a larger arena down to the requested length.
+Create one reader and keep it, since setting up a ring costs more than a small
+read. Use it from one thread at a time.
+
+### Read into your own memory
+
+`read_many_into_at` packs the ranges one after another in request order. The
+span must be exactly the total length, which `FileRange.total_bytes` computes.
+Slice a larger buffer to fit.
 
 ```mojo
 var ranges: Array[FileRange, 2] = [FileRange(4, 3), FileRange(0, 4)]
 var n = FileRange.total_bytes(Span(ranges))
-var arena = List[UInt8](length=n + 2, fill=0)
-reader.read_many_into_at(file, Span(ranges), Span(arena)[1 : n + 1])
-reader.read_into_at(file, 0, Span(arena)[1:5])
-print(reader.method())
+var arena = List[UInt8](length=1024, fill=0)
+reader.read_many_into_at(file, Span(ranges), Span(arena)[:n])
 ```
 
-The reader borrows the destination for one call. It stores only the batch
-counters for reuse. After an I/O failure, discard any partial bytes. All
-submitted reads have completed, so even a failed call releases the span.
-For a buffer shared with an accelerator, the caller must also finish any
-device reads before requesting another fill of the same range. The reader
-does not register or own that memory.
+If a read fails, the span may be partly filled, so discard its contents. If an
+accelerator shares the memory, finish its work on the span before refilling it.
 
-### One-time consumer setup
+### When io_uring isn't available
 
-Build the three precompiled packages from this checkout:
+| Constructor | Without io_uring |
+| --- | --- |
+| `PositionedReader()` | Falls back to `pread64`, one read at a time |
+| `PositionedReader(require_ring=True)` | Raises |
+| `PositionedReader.synchronous()` | Always uses `pread64` |
 
-```sh
-pixi run build
+`reader.method()` returns `"uring"` or `"pread"`.
+
+### How reads are split
+
+The ring holds up to 32 reads of at most 1 MiB each. Every range in a batch has
+one read in flight at a time, so a range over 1 MiB is read piece by piece. To
+read one large range in parallel, pass it as several smaller ranges.
+
+## Use a ring directly
+
+Take a submission entry, describe an operation, submit it, then read the
+completion. This is the core of
+[examples/ring_read.mojo](examples/ring_read.mojo):
+
+```mojo
+var ring = IoUring(sq_entries=8)
+
+var sq = ring.sq()
+if not sq:
+    raise Error("submission queue is full")
+_ = (
+    Read(sq.__next__(), fd, buffer_ptr, UInt(len(buffer)))
+    .offset(0)
+    .user_data(42)
+)
+
+_ = ring.submit_and_wait(wait_nr=1)
+
+for cqe in ring.cq(wait_nr=0):
+    if cqe.res < 0:
+        raise Error(t"errno {-cqe.res}")
+    print("request", cqe.user_data, "read", cqe.res, "bytes")
 ```
 
-From a sibling Pyroquet checkout with the integration applied, compile its
-footer probe in Pyroquet's own environment. The first include directory contains
-`io_uring.mojoc`, `mojix.mojoc`, and `linux_raw.mojoc`.
+Things to know:
 
-```sh
-pixi run mojo run -I ../io_uring/build -I src tests/inspect_footer.mojo input.parquet
-```
+- **Failures don't raise.** A failed operation has a negative errno in
+  `cqe.res`. `submit_and_wait` only raises if the submission itself fails.
+- **Completions arrive in any order.** Set `user_data` to tell them apart.
+- **Reads can be short.** `cqe.res` is the byte count, which may be less than
+  you asked for.
+- **You keep memory and files alive.** The operation stores a raw address, which
+  Mojo doesn't track. Hold on to the buffer and the open file until the
+  completion arrives.
+- **Submitting without waiting** is `submit_and_wait(wait_nr=0)`.
 
-The [Pyroquet consumer diff](examples/pyroquet.patch) applies to commit
-`3e8b352` with `git apply ../io_uring/examples/pyroquet.patch` from that
-checkout. It includes the footer changes above and a page-header integration.
-The column cursor reuses one reader for bounded header lookahead, then seeks
-to the parsed payload offset so the next sequential payload read starts at
-the right byte. Pyroquet still determines the next page from the parsed header.
+`io_uring.op` has `Accept`, `Connect`, `Nop`, `Read`, `Recv`, `Send`,
+`SendZc` and `Write`. File descriptors come from `mojix.fd`, and sockets from
+`mojix.net.socket`. The [tests](tests/io_uring) show timeouts, sockets and
+provided buffers.
 
-## Ring setup
-
-`IoUring[](sq_entries=128)` opens an ordinary file descriptor and maps the
-kernel-allocated rings with the SQ array enabled. `Params()` starts with no
-setup flags. This path needs a host that permits io_uring and provides
-`IORING_FEAT_SINGLE_MMAP` (Linux 5.4 onward). It uses no preallocated huge
-pages. Individual operations and flags have their own kernel requirements.
-See [io_uring_setup(2)](https://man7.org/linux/man-pages/man2/io_uring_setup.2.html).
+### Setup options
 
 ```mojo
 from io_uring import IoUring, Params
 from mojix.io_uring import IoUringSetupFlags
 
-def main() raises:
-    var ring = IoUring[](sq_entries=128)
-    var registered_ring = IoUring[is_registered=True](sq_entries=16)
-
-    var params = Params()
-    params.flags |= IoUringSetupFlags.NO_SQARRAY
-    var ring_without_sq_array = IoUring[](sq_entries=128, params=params)
+var params = Params()
+params.flags |= IoUringSetupFlags.NO_SQARRAY
+var ring = IoUring(sq_entries=128, params=params)
 ```
 
-`is_registered=True` selects `NO_MMAP` and `REGISTERED_FD_ONLY` (Linux 6.5
-onward). The fork allocates the SQEs and shared SQ/CQ region separately. Each
-allocation that exceeds 4 KiB needs an available 2 MiB hugetlb page. The fork
-caps each allocation at 2 MiB. Keep setup, use, and teardown on the creating
-OS thread, since the registered ring index is local to that thread.
-`NO_SQARRAY` is a separate opt-in (Linux 6.6 onward) for either ring type.
+- Use each ring from one thread at a time.
+- `SINGLE_ISSUER` limits submission to one task. `DEFER_TASKRUN` requires it,
+  and that task must also do the waiting.
+- `SQPOLL` isn't supported.
 
-Use each ring from one thread at a time. `SINGLE_ISSUER` restricts submission
-to one task. `DEFER_TASKRUN` requires `SINGLE_ISSUER` and puts completion waits
-on that same task. `SQPOLL` remains disabled in this fork.
+`IoUring[is_registered=True](sq_entries=16)` creates a ring with a registered
+descriptor instead of an ordinary one. Create, use and destroy it on the same OS
+thread. Its two memory regions are limited to 2 MiB each, and a region over
+4 KiB needs a free 2 MiB huge page.
 
-## Borrowing provided buffers
+### Provided buffers
 
-Use `buf.data()` in place of `buf.buf_ptr` and `len(buf)` in place of
-`buf.len`. The returned `Span[UInt8, ...]` covers the completed byte count
-and inherits the buffer's mutability. Finish using the span before consuming
-the buffer with `buf^.into_index()` or deleting the ring. Dropping the buffer
-automatically recycles its index unless you took it with `into_index()`.
+With a buffer ring from `ring.create_buf_ring`, the kernel picks a buffer for
+each completion. `buf.data()` borrows the received bytes as a span and `len(buf)`
+is their count. Dropping the buffer returns it to the kernel. Call
+`buf^.into_index()` to keep it out of circulation instead.
 
-When calling `unsafe_buf`, verify that the completion gives you exclusive
-access to the selected buffer and that the byte count fits the entry.
-The borrow tracks Mojo access. If you pass a raw address to an asynchronous
-operation, keep the buffer alive until the kernel finishes using it.
+`unsafe_buf` trusts you to pass a completion that owns the selected buffer and a
+byte count that fits it.
 
-## Build and test
+## Kernel versions
 
-This port targets Mojo 1.3.0 on x86-64 Linux. Install Pixi and run:
+| Feature | Linux |
+| --- | --- |
+| Rings, with a single shared mapping | 5.4 |
+| `Read`, `Write`, `Send`, `Recv`, `PositionedReader` | 5.6 |
+| Waiting with a timeout (`WaitArg`) | 5.11 |
+| Skipping completions for successful operations | 5.17 |
+| Provided buffer rings | 5.19 |
+| `SendZc` | 6.0 |
+| `is_registered=True` | 6.5 |
+| `NO_SQARRAY` | 6.6 |
+
+See [io_uring_setup(2)](https://man7.org/linux/man-pages/man2/io_uring_setup.2.html)
+and [io_uring_enter(2)](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html)
+for the details.
+
+## Development
 
 ```sh
 pixi run build
 pixi run test
-pixi run --locked test-package
+pixi run test-package
 ```
 
-The build writes three precompiled packages to `build/`. Pass `-I build` to
-Mojo when compiling a consumer. The tests submit real kernel operations. In
-addition to default setup, the full suite exercises timed waits (`EXT_ARG`,
-Linux 5.11), skipped CQEs (5.17), provided buffer rings (5.19), registered
-setup (6.5), and explicit `NO_SQARRAY` (6.6). Its registered-ring test uses a
-small ring that fits in regular pages. See
-[io_uring_enter(2)](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html)
-and [io_uring_register_buf_ring(3)](https://man7.org/linux/man-pages/man3/io_uring_register_buf_ring.3.html).
+The tests submit real kernel operations and need Linux 6.6 for full coverage.
+`test` also runs the examples, and `test-package` checks the built packages.
 
-The migration incorporates compatibility work from
+| Package | Contents |
+| --- | --- |
+| `io_uring` | Rings, operations and `PositionedReader` |
+| `mojix` | Typed wrappers for system calls, descriptors and sockets |
+| `linux_raw` | Linux constants, structures and raw system calls |
+
+[examples/pyroquet.md](examples/pyroquet.md) shows the reader in a Parquet
+library. The Mojo migration incorporates compatibility work from
 [Conobi's Mojo 0.26 port](https://github.com/Conobi/mojo-io-uring/tree/da7e527).
 
 ## License
 
-This repository is licensed under the Apache License v2.0 with LLVM Exceptions
-(see the LLVM [License](https://llvm.org/LICENSE.txt)).
+Apache License v2.0 with LLVM Exceptions. See [LICENSE](LICENSE).
