@@ -9,6 +9,7 @@ from mojix.io_uring import (
     SQE128,
     IoUringParams,
     IoUringSetupFlags,
+    IoUringSqFlags,
 )
 from mojix.utils import _size_eq, _align_eq
 from std.memory import Pointer
@@ -164,8 +165,10 @@ struct Sq[type: SQE, polling: PollingMode](Boolable, Movable, Sized):
         return self.sqe_tail - self.sqe_head
 
     @inline(.always)
-    def flags(self) -> UInt32:
-        return _atomic_load[AtomicOrdering.relaxed](self._flags)
+    def flags(self) -> IoUringSqFlags:
+        return IoUringSqFlags(
+            bits=_atomic_load[AtomicOrdering.relaxed](self._flags)
+        )
 
 
 struct SqPtr[type: SQE, polling: PollingMode, sq_origin: MutOrigin](

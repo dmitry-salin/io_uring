@@ -1,6 +1,7 @@
 from .ctypes import c_void, c_uint
 from .fd import FileDescriptor, NoFd
 from .errno import unsafe_decode_ptr, unsafe_decode_none
+from .flags import BitFlags
 from linux_raw.x86_64.general import *
 from linux_raw.x86_64.general import __NR_mmap, __NR_munmap, __NR_madvise
 from linux_raw.x86_64.syscall import syscall
@@ -85,7 +86,7 @@ def mmap_anonymous(
     if case .some(ptr) = unsafe_ptr:
         address = UInt(Int(ptr))
     var res = syscall[__NR_mmap, Pointer[c_void, MutUntrackedOrigin]](
-        address, len, prot, flags | MapFlags(MAP_ANONYMOUS), NoFd, 0
+        address, len, prot, flags | MapFlags(bits=MAP_ANONYMOUS), NoFd, 0
     )
     unsafe_decode_ptr(res)
     return res
@@ -143,89 +144,58 @@ def madvise(
     unsafe_decode_none(res)
 
 
-struct MapFlags(Defaultable, TrivialRegisterPassable):
+struct MapFlags(BitFlags):
     """`MAP_*` flags for use with `mmap` and `mmap_anonymous`."""
 
-    comptime SHARED = Self(MAP_SHARED)
-    comptime SHARED_VALIDATE = Self(MAP_SHARED_VALIDATE)
-    comptime PRIVATE = Self(MAP_PRIVATE)
-    comptime DENYWRITE = Self(MAP_DENYWRITE)
-    comptime FIXED = Self(MAP_FIXED)
-    comptime FIXED_NOREPLACE = Self(MAP_FIXED_NOREPLACE)
-    comptime GROWSDOWN = Self(MAP_GROWSDOWN)
-    comptime HUGETLB = Self(MAP_HUGETLB)
-    comptime HUGE_2MB = Self(MAP_HUGE_2MB)
-    comptime HUGE_1GB = Self(MAP_HUGE_1GB)
-    comptime LOCKED = Self(MAP_LOCKED)
-    comptime NORESERVE = Self(MAP_NORESERVE)
-    comptime POPULATE = Self(MAP_POPULATE)
-    comptime STACK = Self(MAP_STACK)
-    comptime SYNC = Self(MAP_SYNC)
-    comptime UNINITIALIZED = Self(MAP_UNINITIALIZED)
+    comptime dtype = DType.uint32
+
+    comptime SHARED = Self(bits=MAP_SHARED)
+    comptime SHARED_VALIDATE = Self(bits=MAP_SHARED_VALIDATE)
+    comptime PRIVATE = Self(bits=MAP_PRIVATE)
+    comptime DENYWRITE = Self(bits=MAP_DENYWRITE)
+    comptime FIXED = Self(bits=MAP_FIXED)
+    comptime FIXED_NOREPLACE = Self(bits=MAP_FIXED_NOREPLACE)
+    comptime GROWSDOWN = Self(bits=MAP_GROWSDOWN)
+    comptime HUGETLB = Self(bits=MAP_HUGETLB)
+    comptime HUGE_2MB = Self(bits=MAP_HUGE_2MB)
+    comptime HUGE_1GB = Self(bits=MAP_HUGE_1GB)
+    comptime LOCKED = Self(bits=MAP_LOCKED)
+    comptime NORESERVE = Self(bits=MAP_NORESERVE)
+    comptime POPULATE = Self(bits=MAP_POPULATE)
+    comptime STACK = Self(bits=MAP_STACK)
+    comptime SYNC = Self(bits=MAP_SYNC)
+    comptime UNINITIALIZED = Self(bits=MAP_UNINITIALIZED)
 
     var value: c_uint
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: c_uint):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: c_uint):
-        self.value = value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
-
-    @inline(.nodebug)
-    def __ior__(mut self, rhs: Self):
-        """Computes `self | rhs` and saves the result in self.
-
-        Args:
-            rhs: The RHS value.
-        """
-        self = self | rhs
+    def bits(self) -> c_uint:
+        return self.value
 
 
-struct ProtFlags(Defaultable, TrivialRegisterPassable):
+struct ProtFlags(BitFlags):
     """`PROT_*` flags for use with `mmap`."""
 
-    comptime NONE = Self(PROT_NONE)
-    comptime READ = Self(PROT_READ)
-    comptime WRITE = Self(PROT_WRITE)
-    comptime EXEC = Self(PROT_EXEC)
+    comptime dtype = DType.uint32
+
+    comptime NONE = Self(bits=PROT_NONE)
+    comptime READ = Self(bits=PROT_READ)
+    comptime WRITE = Self(bits=PROT_WRITE)
+    comptime EXEC = Self(bits=PROT_EXEC)
 
     var value: c_uint
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: c_uint):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: c_uint):
-        self.value = value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
+    def bits(self) -> c_uint:
+        return self.value
 
 
 struct Advice(TrivialRegisterPassable):

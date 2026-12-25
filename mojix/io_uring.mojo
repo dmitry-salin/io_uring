@@ -1,6 +1,7 @@
 from .ctypes import c_void
 from .fd import UnsafeFd, IoUringFileDescriptor, OwnedFd
 from .errno import unsafe_decode_result
+from .flags import BitFlags
 from .utils import _aligned_u64, _align_eq, _size_eq
 from linux_raw.x86_64.io_uring import *
 from linux_raw.x86_64.general import (
@@ -70,7 +71,7 @@ def io_uring_register[
     """
     var res = syscall[__NR_io_uring_register, Scalar[DType.int64]](
         fd.unsafe_fd(),
-        arg.opcode.id | Fd.REGISTER_FLAGS.value,
+        arg.opcode.id | Fd.REGISTER_FLAGS.bits(),
         arg.arg_unsafe_ptr,
         arg.nr_args,
     )
@@ -356,154 +357,69 @@ struct Cqe[type: CQE](ImplicitlyCopyable, Movable):
         return self._big_cqe
 
 
-struct IoUringSetupFlags(Boolable, Defaultable, TrivialRegisterPassable):
-    comptime IOPOLL = Self(IORING_SETUP_IOPOLL)
-    comptime SQPOLL = Self(IORING_SETUP_SQPOLL)
-    comptime SQ_AFF = Self(IORING_SETUP_SQ_AFF)
-    comptime CQSIZE = Self(IORING_SETUP_CQSIZE)
-    comptime CLAMP = Self(IORING_SETUP_CLAMP)
-    comptime ATTACH_WQ = Self(IORING_SETUP_ATTACH_WQ)
-    comptime R_DISABLED = Self(IORING_SETUP_R_DISABLED)
-    comptime SUBMIT_ALL = Self(IORING_SETUP_SUBMIT_ALL)
-    comptime COOP_TASKRUN = Self(IORING_SETUP_COOP_TASKRUN)
-    comptime TASKRUN_FLAG = Self(IORING_SETUP_TASKRUN_FLAG)
-    comptime SQE128 = Self(IORING_SETUP_SQE128)
-    comptime CQE32 = Self(IORING_SETUP_CQE32)
-    comptime SINGLE_ISSUER = Self(IORING_SETUP_SINGLE_ISSUER)
-    comptime DEFER_TASKRUN = Self(IORING_SETUP_DEFER_TASKRUN)
-    comptime NO_MMAP = Self(IORING_SETUP_NO_MMAP)
-    comptime REGISTERED_FD_ONLY = Self(IORING_SETUP_REGISTERED_FD_ONLY)
-    comptime NO_SQARRAY = Self(IORING_SETUP_NO_SQARRAY)
-    comptime HYBRID_IOPOLL = Self(IORING_SETUP_HYBRID_IOPOLL)
-    comptime CQE_MIXED = Self(IORING_SETUP_CQE_MIXED)
-    comptime SQE_MIXED = Self(IORING_SETUP_SQE_MIXED)
-    comptime SQ_REWIND = Self(IORING_SETUP_SQ_REWIND)
+struct IoUringSetupFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime IOPOLL = Self(bits=IORING_SETUP_IOPOLL)
+    comptime SQPOLL = Self(bits=IORING_SETUP_SQPOLL)
+    comptime SQ_AFF = Self(bits=IORING_SETUP_SQ_AFF)
+    comptime CQSIZE = Self(bits=IORING_SETUP_CQSIZE)
+    comptime CLAMP = Self(bits=IORING_SETUP_CLAMP)
+    comptime ATTACH_WQ = Self(bits=IORING_SETUP_ATTACH_WQ)
+    comptime R_DISABLED = Self(bits=IORING_SETUP_R_DISABLED)
+    comptime SUBMIT_ALL = Self(bits=IORING_SETUP_SUBMIT_ALL)
+    comptime COOP_TASKRUN = Self(bits=IORING_SETUP_COOP_TASKRUN)
+    comptime TASKRUN_FLAG = Self(bits=IORING_SETUP_TASKRUN_FLAG)
+    comptime SQE128 = Self(bits=IORING_SETUP_SQE128)
+    comptime CQE32 = Self(bits=IORING_SETUP_CQE32)
+    comptime SINGLE_ISSUER = Self(bits=IORING_SETUP_SINGLE_ISSUER)
+    comptime DEFER_TASKRUN = Self(bits=IORING_SETUP_DEFER_TASKRUN)
+    comptime NO_MMAP = Self(bits=IORING_SETUP_NO_MMAP)
+    comptime REGISTERED_FD_ONLY = Self(bits=IORING_SETUP_REGISTERED_FD_ONLY)
+    comptime NO_SQARRAY = Self(bits=IORING_SETUP_NO_SQARRAY)
+    comptime HYBRID_IOPOLL = Self(bits=IORING_SETUP_HYBRID_IOPOLL)
+    comptime CQE_MIXED = Self(bits=IORING_SETUP_CQE_MIXED)
+    comptime SQE_MIXED = Self(bits=IORING_SETUP_SQE_MIXED)
+    comptime SQ_REWIND = Self(bits=IORING_SETUP_SQ_REWIND)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
-
-    @inline(.nodebug)
-    def __eq__(self, rhs: Self) -> Bool:
-        """Compares one IoUringSetupFlags to another for equality.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            True if the IoUringSetupFlags are the same and False otherwise.
-        """
-        return self.value == rhs.value
-
-    @inline(.nodebug)
-    def __ne__(self, rhs: Self) -> Bool:
-        """Compares one IoUringSetupFlags to another for inequality.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            False if the IoUringSetupFlags are the same and True otherwise.
-        """
-        return self.value != rhs.value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
-
-    @inline(.nodebug)
-    def __ior__(mut self, rhs: Self):
-        """Computes `self | rhs` and saves the result in self.
-
-        Args:
-            rhs: The RHS value.
-        """
-        self = self | rhs
-
-    @inline(.nodebug)
-    def __and__(self, rhs: Self) -> Self:
-        """Returns `self & rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self & rhs`.
-        """
-        return self.value & rhs.value
-
-    @inline(.nodebug)
-    def __bool__(self) -> Bool:
-        """Converts this flags to Bool.
-
-        Returns:
-            False Bool value if the value is equal to 0 and True otherwise.
-        """
-        return self.value != 0
+    def bits(self) -> UInt32:
+        return self.value
 
 
-struct IoUringFeatureFlags(Boolable, Defaultable, TrivialRegisterPassable):
-    comptime SINGLE_MMAP = Self(IORING_FEAT_SINGLE_MMAP)
-    comptime NODROP = Self(IORING_FEAT_NODROP)
-    comptime SUBMIT_STABLE = Self(IORING_FEAT_SUBMIT_STABLE)
-    comptime RW_CUR_POS = Self(IORING_FEAT_RW_CUR_POS)
-    comptime CUR_PERSONALITY = Self(IORING_FEAT_CUR_PERSONALITY)
-    comptime FAST_POLL = Self(IORING_FEAT_FAST_POLL)
-    comptime POLL_32BITS = Self(IORING_FEAT_POLL_32BITS)
-    comptime SQPOLL_NONFIXED = Self(IORING_FEAT_SQPOLL_NONFIXED)
-    comptime EXT_ARG = Self(IORING_FEAT_EXT_ARG)
-    comptime NATIVE_WORKERS = Self(IORING_FEAT_NATIVE_WORKERS)
-    comptime RSRC_TAGS = Self(IORING_FEAT_RSRC_TAGS)
-    comptime CQE_SKIP = Self(IORING_FEAT_CQE_SKIP)
-    comptime LINKED_FILE = Self(IORING_FEAT_LINKED_FILE)
-    comptime REG_REG_RING = Self(IORING_FEAT_REG_REG_RING)
+struct IoUringFeatureFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime SINGLE_MMAP = Self(bits=IORING_FEAT_SINGLE_MMAP)
+    comptime NODROP = Self(bits=IORING_FEAT_NODROP)
+    comptime SUBMIT_STABLE = Self(bits=IORING_FEAT_SUBMIT_STABLE)
+    comptime RW_CUR_POS = Self(bits=IORING_FEAT_RW_CUR_POS)
+    comptime CUR_PERSONALITY = Self(bits=IORING_FEAT_CUR_PERSONALITY)
+    comptime FAST_POLL = Self(bits=IORING_FEAT_FAST_POLL)
+    comptime POLL_32BITS = Self(bits=IORING_FEAT_POLL_32BITS)
+    comptime SQPOLL_NONFIXED = Self(bits=IORING_FEAT_SQPOLL_NONFIXED)
+    comptime EXT_ARG = Self(bits=IORING_FEAT_EXT_ARG)
+    comptime NATIVE_WORKERS = Self(bits=IORING_FEAT_NATIVE_WORKERS)
+    comptime RSRC_TAGS = Self(bits=IORING_FEAT_RSRC_TAGS)
+    comptime CQE_SKIP = Self(bits=IORING_FEAT_CQE_SKIP)
+    comptime LINKED_FILE = Self(bits=IORING_FEAT_LINKED_FILE)
+    comptime REG_REG_RING = Self(bits=IORING_FEAT_REG_REG_RING)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
-
-    @inline(.nodebug)
-    def __and__(self, rhs: Self) -> Self:
-        """Returns `self & rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self & rhs`.
-        """
-        return self.value & rhs.value
-
-    @inline(.nodebug)
-    def __bool__(self) -> Bool:
-        """Converts this flags to Bool.
-
-        Returns:
-            False Bool value if the value is equal to 0 and True otherwise.
-        """
-        return self.value != 0
+    def bits(self) -> UInt32:
+        return self.value
 
 
 struct IoUringRegisterOp(TrivialRegisterPassable):
@@ -559,166 +475,101 @@ struct IoUringRegisterOp(TrivialRegisterPassable):
         self.id = unsafe_id
 
 
-struct IoUringRegisterFlags(Defaultable, TrivialRegisterPassable):
+struct IoUringRegisterFlags(BitFlags):
+    comptime dtype = DType.uint32
+
     comptime REGISTER_USE_REGISTERED_RING = Self(
-        IORING_REGISTER_USE_REGISTERED_RING
+        bits=IORING_REGISTER_USE_REGISTERED_RING
     )
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
+    def bits(self) -> UInt32:
+        return self.value
 
 
-struct IoUringSqFlags(Defaultable, TrivialRegisterPassable):
-    comptime NEED_WAKEUP = UInt32(IORING_SQ_NEED_WAKEUP)
-    comptime CQ_OVERFLOW = UInt32(IORING_SQ_CQ_OVERFLOW)
-    comptime TASKRUN = UInt32(IORING_SQ_TASKRUN)
+struct IoUringSqFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime NEED_WAKEUP = Self(bits=IORING_SQ_NEED_WAKEUP)
+    comptime CQ_OVERFLOW = Self(bits=IORING_SQ_CQ_OVERFLOW)
+    comptime TASKRUN = Self(bits=IORING_SQ_TASKRUN)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
+
+    @inline(.nodebug)
+    def bits(self) -> UInt32:
+        return self.value
 
 
-struct IoUringEnterFlags(Defaultable, TrivialRegisterPassable):
-    comptime GETEVENTS = Self(IORING_ENTER_GETEVENTS)
-    comptime SQ_WAKEUP = Self(IORING_ENTER_SQ_WAKEUP)
-    comptime SQ_WAIT = Self(IORING_ENTER_SQ_WAIT)
-    comptime EXT_ARG = Self(IORING_ENTER_EXT_ARG)
-    comptime REGISTERED_RING = Self(IORING_ENTER_REGISTERED_RING)
+struct IoUringEnterFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime GETEVENTS = Self(bits=IORING_ENTER_GETEVENTS)
+    comptime SQ_WAKEUP = Self(bits=IORING_ENTER_SQ_WAKEUP)
+    comptime SQ_WAIT = Self(bits=IORING_ENTER_SQ_WAIT)
+    comptime EXT_ARG = Self(bits=IORING_ENTER_EXT_ARG)
+    comptime REGISTERED_RING = Self(bits=IORING_ENTER_REGISTERED_RING)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
-
-    @inline(.nodebug)
-    def __ior__(mut self, rhs: Self):
-        """Computes `self | rhs` and saves the result in self.
-
-        Args:
-            rhs: The RHS value.
-        """
-        self = self | rhs
+    def bits(self) -> UInt32:
+        return self.value
 
 
-struct IoUringSqeFlags(Defaultable, TrivialRegisterPassable):
-    comptime FIXED_FILE = Self(1 << IOSQE_FIXED_FILE_BIT)
-    comptime IO_DRAIN = Self(1 << IOSQE_IO_DRAIN_BIT)
-    comptime IO_LINK = Self(1 << IOSQE_IO_LINK_BIT)
-    comptime IO_HARDLINK = Self(1 << IOSQE_IO_HARDLINK_BIT)
-    comptime ASYNC = Self(1 << IOSQE_ASYNC_BIT)
-    comptime BUFFER_SELECT = Self(1 << IOSQE_BUFFER_SELECT_BIT)
-    comptime CQE_SKIP_SUCCESS = Self(1 << IOSQE_CQE_SKIP_SUCCESS_BIT)
+struct IoUringSqeFlags(BitFlags):
+    comptime dtype = DType.uint8
+
+    comptime FIXED_FILE = Self(bits=1 << IOSQE_FIXED_FILE_BIT)
+    comptime IO_DRAIN = Self(bits=1 << IOSQE_IO_DRAIN_BIT)
+    comptime IO_LINK = Self(bits=1 << IOSQE_IO_LINK_BIT)
+    comptime IO_HARDLINK = Self(bits=1 << IOSQE_IO_HARDLINK_BIT)
+    comptime ASYNC = Self(bits=1 << IOSQE_ASYNC_BIT)
+    comptime BUFFER_SELECT = Self(bits=1 << IOSQE_BUFFER_SELECT_BIT)
+    comptime CQE_SKIP_SUCCESS = Self(bits=1 << IOSQE_CQE_SKIP_SUCCESS_BIT)
 
     var value: UInt8
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt8):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt8):
-        self.value = value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
-
-    @inline(.nodebug)
-    def __ior__(mut self, rhs: Self):
-        """Computes `self | rhs` and saves the result in self.
-
-        Args:
-            rhs: The RHS value.
-        """
-        self = self | rhs
+    def bits(self) -> UInt8:
+        return self.value
 
 
-struct IoUringCqeFlags(Boolable, Defaultable, TrivialRegisterPassable):
-    comptime BUFFER = Self(IORING_CQE_F_BUFFER)
-    comptime MORE = Self(IORING_CQE_F_MORE)
-    comptime SOCK_NONEMPTY = Self(IORING_CQE_F_SOCK_NONEMPTY)
-    comptime NOTIF = Self(IORING_CQE_F_NOTIF)
+struct IoUringCqeFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime BUFFER = Self(bits=IORING_CQE_F_BUFFER)
+    comptime MORE = Self(bits=IORING_CQE_F_MORE)
+    comptime SOCK_NONEMPTY = Self(bits=IORING_CQE_F_SOCK_NONEMPTY)
+    comptime NOTIF = Self(bits=IORING_CQE_F_NOTIF)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
-
-    @inline(.nodebug)
-    def __and__(self, rhs: Self) -> Self:
-        """Returns `self & rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self & rhs`.
-        """
-        return self.value & rhs.value
-
-    @inline(.nodebug)
-    def __bool__(self) -> Bool:
-        """Converts this flags to Bool.
-
-        Returns:
-            False Bool value if the value is equal to 0 and True otherwise.
-        """
-        return self.value != 0
-
-    @inline(.nodebug)
-    def __rshift__(self, rhs: Int) -> Self:
-        """Returns `self >> rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self >> rhs`.
-        """
-        return self.value >> UInt32(rhs)
+    def bits(self) -> UInt32:
+        return self.value
 
 
 struct IoUringOp(TrivialRegisterPassable):
@@ -779,19 +630,20 @@ struct IoUringOp(TrivialRegisterPassable):
         self.id = unsafe_id
 
 
-struct IoUringFsyncFlags(Defaultable, TrivialRegisterPassable):
-    comptime DATASYNC = Self(IORING_FSYNC_DATASYNC)
+struct IoUringFsyncFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime DATASYNC = Self(bits=IORING_FSYNC_DATASYNC)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
+    def bits(self) -> UInt32:
+        return self.value
 
 
 struct IoUringMsgRingCmds(TrivialRegisterPassable):
@@ -805,71 +657,75 @@ struct IoUringMsgRingCmds(TrivialRegisterPassable):
         self.id = unsafe_id
 
 
-struct IoUringPollFlags(Defaultable, TrivialRegisterPassable):
-    comptime ADD_MULTI = Self(IORING_POLL_ADD_MULTI)
-    comptime UPDATE_EVENTS = Self(IORING_POLL_UPDATE_EVENTS)
-    comptime UPDATE_USER_DATA = Self(IORING_POLL_UPDATE_USER_DATA)
-    comptime ADD_LEVEL = Self(IORING_POLL_ADD_LEVEL)
+struct IoUringPollFlags(BitFlags):
+    comptime dtype = DType.uint32
+
+    comptime ADD_MULTI = Self(bits=IORING_POLL_ADD_MULTI)
+    comptime UPDATE_EVENTS = Self(bits=IORING_POLL_UPDATE_EVENTS)
+    comptime UPDATE_USER_DATA = Self(bits=IORING_POLL_UPDATE_USER_DATA)
+    comptime ADD_LEVEL = Self(bits=IORING_POLL_ADD_LEVEL)
 
     var value: UInt32
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt32):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt32):
-        self.value = value
+    def bits(self) -> UInt32:
+        return self.value
 
 
-struct IoUringSendFlags(Defaultable, TrivialRegisterPassable):
-    comptime POLL_FIRST = Self(IORING_RECVSEND_POLL_FIRST)
-    comptime FIXED_BUF = Self(IORING_RECVSEND_FIXED_BUF)
-    comptime ZC_REPORT_USAGE = Self(IORING_SEND_ZC_REPORT_USAGE)
+struct IoUringSendFlags(BitFlags):
+    comptime dtype = DType.uint16
+
+    comptime POLL_FIRST = Self(bits=IORING_RECVSEND_POLL_FIRST)
+    comptime FIXED_BUF = Self(bits=IORING_RECVSEND_FIXED_BUF)
+    comptime ZC_REPORT_USAGE = Self(bits=IORING_SEND_ZC_REPORT_USAGE)
 
     var value: UInt16
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt16):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt16):
-        self.value = value
+    def bits(self) -> UInt16:
+        return self.value
 
 
-struct IoUringRecvFlags(Defaultable, TrivialRegisterPassable):
-    comptime POLL_FIRST = Self(IORING_RECVSEND_POLL_FIRST)
-    comptime MULTISHOT = Self(IORING_RECV_MULTISHOT)
-    comptime FIXED_BUF = Self(IORING_RECVSEND_FIXED_BUF)
+struct IoUringRecvFlags(BitFlags):
+    comptime dtype = DType.uint16
+
+    comptime POLL_FIRST = Self(bits=IORING_RECVSEND_POLL_FIRST)
+    comptime MULTISHOT = Self(bits=IORING_RECV_MULTISHOT)
+    comptime FIXED_BUF = Self(bits=IORING_RECVSEND_FIXED_BUF)
 
     var value: UInt16
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt16):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt16):
-        self.value = value
+    def bits(self) -> UInt16:
+        return self.value
 
 
-struct IoUringAcceptFlags(Defaultable, TrivialRegisterPassable):
-    comptime MULTISHOT = Self(IORING_ACCEPT_MULTISHOT)
+struct IoUringAcceptFlags(BitFlags):
+    comptime dtype = DType.uint16
+
+    comptime MULTISHOT = Self(bits=IORING_ACCEPT_MULTISHOT)
 
     var value: UInt16
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: UInt16):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: UInt16):
-        self.value = value
+    def bits(self) -> UInt16:
+        return self.value
 
 
 struct EnterArg[size: UInt, flags: IoUringEnterFlags, origin: ImmOrigin](

@@ -12,7 +12,7 @@ from std.testing import assert_equal, assert_raises, assert_true
 
 
 def test_flags_to_index() raises:
-    var flags = IoUringCqeFlags(2298576896)
+    var flags = IoUringCqeFlags(bits=2298576896)
     var index = flags_to_index(flags)
     assert_equal(index, 35073)
 
@@ -29,7 +29,7 @@ def test_buf_into_index[is_registered: Bool]() raises:
     assert_equal(buf_ring._tail, 128)
 
     var buf_ring_ptr = buf_ring[]
-    var buf = buf_ring_ptr.unsafe_buf(flags=IoUringCqeFlags(0), len=17)
+    var buf = buf_ring_ptr.unsafe_buf(flags=IoUringCqeFlags(), len=17)
     var data = buf.data()
     assert_equal(len(data), len(buf))
     data[16] = 42

@@ -1,4 +1,5 @@
 from mojix.ctypes import c_void
+from mojix.flags import BitFlags
 from mojix.utils import _to_be, _size_eq, _align_eq
 from linux_raw.x86_64.general import O_CLOEXEC, O_NONBLOCK
 from linux_raw.x86_64.net import (
@@ -198,34 +199,23 @@ struct SocketType(TrivialRegisterPassable):
         self.id = unsafe_id
 
 
-struct SocketFlags(Defaultable, TrivialRegisterPassable):
+struct SocketFlags(BitFlags):
     """`SOCK_*` constants for use with `socket`."""
 
-    comptime NONBLOCK = Self(SOCK_NONBLOCK)
-    comptime CLOEXEC = Self(SOCK_CLOEXEC)
+    comptime dtype = DType.uint32
+
+    comptime NONBLOCK = Self(bits=SOCK_NONBLOCK)
+    comptime CLOEXEC = Self(bits=SOCK_CLOEXEC)
 
     var value: c_uint
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: c_uint):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: c_uint):
-        self.value = value
-
-    @inline(.nodebug)
-    def __or__(self, rhs: Self) -> Self:
-        """Returns `self | rhs`.
-
-        Args:
-            rhs: The RHS value.
-
-        Returns:
-            `self | rhs`.
-        """
-        return self.value | rhs.value
+    def bits(self) -> c_uint:
+        return self.value
 
 
 comptime RawAddrFamily = __kernel_sa_family_t
@@ -294,47 +284,49 @@ struct Protocol(Defaultable, TrivialRegisterPassable):
         self.id = unsafe_id
 
 
-struct SendFlags(Defaultable, TrivialRegisterPassable):
+struct SendFlags(BitFlags):
     """`MSG_*` flags for use with `send`, `send_to`, and related functions."""
 
-    comptime CONFIRM = Self(MSG_CONFIRM)
-    comptime DONTROUTE = Self(MSG_DONTROUTE)
-    comptime DONTWAIT = Self(MSG_DONTWAIT)
-    comptime EOR = Self(MSG_EOR)
-    comptime MORE = Self(MSG_MORE)
-    comptime NOSIGNAL = Self(MSG_NOSIGNAL)
-    comptime OOB = Self(MSG_OOB)
+    comptime dtype = DType.uint32
+
+    comptime CONFIRM = Self(bits=MSG_CONFIRM)
+    comptime DONTROUTE = Self(bits=MSG_DONTROUTE)
+    comptime DONTWAIT = Self(bits=MSG_DONTWAIT)
+    comptime EOR = Self(bits=MSG_EOR)
+    comptime MORE = Self(bits=MSG_MORE)
+    comptime NOSIGNAL = Self(bits=MSG_NOSIGNAL)
+    comptime OOB = Self(bits=MSG_OOB)
 
     var value: c_uint
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: c_uint):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: c_uint):
-        self.value = value
+    def bits(self) -> c_uint:
+        return self.value
 
 
-struct RecvFlags(Defaultable, TrivialRegisterPassable):
+struct RecvFlags(BitFlags):
     """`MSG_*` flags for use with `recv`, `recvfrom`, and related functions."""
 
-    comptime CMSG_CLOEXEC = Self(MSG_CMSG_CLOEXEC)
-    comptime DONTWAIT = Self(MSG_DONTWAIT)
-    comptime ERRQUEUE = Self(MSG_ERRQUEUE)
-    comptime OOB = Self(MSG_OOB)
-    comptime PEEK = Self(MSG_PEEK)
-    comptime TRUNC = Self(MSG_TRUNC)
-    comptime WAITALL = Self(MSG_WAITALL)
+    comptime dtype = DType.uint32
+
+    comptime CMSG_CLOEXEC = Self(bits=MSG_CMSG_CLOEXEC)
+    comptime DONTWAIT = Self(bits=MSG_DONTWAIT)
+    comptime ERRQUEUE = Self(bits=MSG_ERRQUEUE)
+    comptime OOB = Self(bits=MSG_OOB)
+    comptime PEEK = Self(bits=MSG_PEEK)
+    comptime TRUNC = Self(bits=MSG_TRUNC)
+    comptime WAITALL = Self(bits=MSG_WAITALL)
 
     var value: c_uint
 
     @inline(.nodebug)
-    def __init__(out self):
-        self.value = 0
+    def __init__(out self, *, bits: c_uint):
+        self.value = bits
 
     @inline(.nodebug)
-    @implicit
-    def __init__(out self, value: c_uint):
-        self.value = value
+    def bits(self) -> c_uint:
+        return self.value

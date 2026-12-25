@@ -23,7 +23,7 @@ def flags_to_index(flags: IoUringCqeFlags) -> UInt16:
         bit_width_of[IoUringCqeFlags]() - IORING_CQE_BUFFER_SHIFT
         <= bit_width_of[UInt16]()
     )
-    return UInt16((flags >> IORING_CQE_BUFFER_SHIFT).value)
+    return UInt16(flags.bits() >> UInt32(IORING_CQE_BUFFER_SHIFT))
 
 
 struct BufRing[is_registered: Bool, ring_fd: ImmOrigin](Movable):

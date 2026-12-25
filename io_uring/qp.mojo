@@ -161,7 +161,7 @@ struct IoUring[
             required | IoUringSetupFlags.HYBRID_IOPOLL if Self.polling
             is IOPOLL else required
         )
-        var conflicts = flags.value & constrained_flags.value & ~allowed.value
+        var conflicts = flags.bits() & constrained_flags.bits() & ~allowed.bits()
         if conflicts:
             raise Error(
                 t"setup flags incompatible with typed ring (mask {conflicts})"

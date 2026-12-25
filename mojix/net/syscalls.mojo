@@ -28,7 +28,7 @@ def _socket(
     _size_eq[Protocol, c_int]()
 
     var res = syscall[__NR_socket, Scalar[DType.int64], uses_memory=False](
-        UInt32(domain.id), type.id | flags.value, protocol
+        UInt32(domain.id), type.id | flags.bits(), protocol
     )
     return OwnedFd[False](unsafe_fd=unsafe_decode_result[DType.int32](res))
 

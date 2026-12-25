@@ -166,7 +166,7 @@ struct Accept[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def socket_flags(var self, flags: SocketFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
 
 
@@ -322,7 +322,7 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def rw_flags(var self, flags: ReadWriteFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
 
     @inline(.nodebug)
@@ -391,7 +391,7 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def recv_flags(var self, flags: RecvFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
 
     @inline(.nodebug)
@@ -460,7 +460,7 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
 
 
@@ -524,7 +524,7 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def send_flags(var self, flags: SendFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
 
     @inline(.nodebug)
@@ -535,7 +535,7 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def send_flags(var self, flags: IoUringSendFlags) -> Self:
         _size_eq[type_of(flags), UInt16]()
-        self.sqe[].ioprio = flags.value
+        self.sqe[].ioprio = flags.bits()
         return self^
 
 
@@ -609,5 +609,5 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
     @inline(.nodebug)
     def rw_flags(var self, flags: ReadWriteFlags) -> Self:
         _size_eq[type_of(flags), UInt32]()
-        self.sqe[].op_flags = flags.value
+        self.sqe[].op_flags = flags.bits()
         return self^
