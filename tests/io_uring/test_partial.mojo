@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_raises
 from io_uring import FileRange, IoUring
 from io_uring.op import Nop
-from io_uring.positioned import _advance, _complete_round
+from io_uring.positioned import _advance, _complete_round, _Slot
 from mojix.errno import Errno
 from mojix.io_uring import NO_ENTER_ARG, IoUringEnterFlags
 
@@ -52,10 +52,12 @@ def check_suffix[
             ),
             UInt32(prefix),
         )
-    var results = List[Int](length=8, fill=1)
-    _complete_round[submit](ring, 8, results)
+    var slots = List[_Slot](length=8, fill=_Slot())
+    for ref slot in slots:
+        slot.result = 1
+    _complete_round[submit](ring, 8, Span(slots))
     for i in range(8):
-        assert_equal(results[7 - i], 0 if i < prefix else expected)
+        assert_equal(slots[7 - i].result, 0 if i < prefix else expected)
     assert_equal(len(ring.sq()), 8)
     assert_equal(len(ring.cq(wait_nr=0)), 0)
 
@@ -77,10 +79,12 @@ def main() raises:
             ),
             UInt32(prefix),
         )
-        var results = List[Int](length=8, fill=-1)
-        _complete_round(ring, 8, results)
-        for res in results:
-            assert_equal(res, 0)
+        var slots = List[_Slot](length=8, fill=_Slot())
+        for ref slot in slots:
+            slot.result = -1
+        _complete_round(ring, 8, Span(slots))
+        for slot in slots:
+            assert_equal(slot.result, 0)
         assert_equal(len(ring.sq()), 8)
         assert_equal(len(ring.cq(wait_nr=0)), 0)
 
@@ -90,6 +94,7 @@ def main() raises:
         check_suffix[denied](ring, prefix, Int(Errno.EACCES.id))
     var final = ring.sq()
     _ = Nop(final.__next__()).user_data(0)
-    var status = List[Int](length=1, fill=-1)
-    _complete_round(ring, 1, status)
-    assert_equal(status[0], 0)
+    var status = List[_Slot](length=1, fill=_Slot())
+    status[0].result = -1
+    _complete_round(ring, 1, Span(status))
+    assert_equal(status[0].result, 0)

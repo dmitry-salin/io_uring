@@ -74,6 +74,40 @@ def _pread_exact(
         _advance(request, result, done)
 
 
+comptime _Address = MutPointer[c_void, MutUntrackedOrigin]
+
+
+struct _Slot(Copyable, Defaultable):
+    """One piece of a range, and the result of its last read."""
+
+    var busy: Bool
+    """Whether the slot holds an unfinished piece. If not, ignore the rest."""
+    var request: Int
+    """Index of the range."""
+    var done: Int
+    """Position within the range of the next byte to read."""
+    var end: Int
+    """Position within the range where the piece ends."""
+    var dest: _Address
+    """Destination of the range's first byte."""
+    var result: Int
+    """Byte count or negated errno."""
+
+    def __init__(out self):
+        self.busy = False
+        self.request = 0
+        self.done = 0
+        self.end = 0
+        self.dest = _Address.unsafe_dangling()
+        self.result = 0
+
+    def precedes(self, other: Self) -> Bool:
+        """Compare positions in request order. Both slots must be busy."""
+        if self.request != other.request:
+            return self.request < other.request
+        return self.done < other.done
+
+
 def _submit(ring: IoUring[], pending: UInt32) -> Int64:
     return _io_uring_enter_result(
         ring.fd, pending, 0, IoUringEnterFlags(), NO_ENTER_ARG
@@ -82,7 +116,11 @@ def _submit(ring: IoUring[], pending: UInt32) -> Int64:
 
 def _complete_round[
     submit: def(IoUring[], UInt32) thin -> Int64 = _submit
-](mut ring: IoUring[], queued: Int, mut results: List[Int]) raises:
+](mut ring: IoUring[], queued: Int, slots: MutSpan[_Slot, _]) raises:
+    """Submit the queued entries and wait for all of them.
+
+    Each entry's user_data is the index of the slot that takes its result.
+    """
     # This ring has one submitter and no SQPOLL. After enter returns the
     # kernel head is authoritative, including after a partial submission.
     var pending = ring._sq.flush()
@@ -103,7 +141,7 @@ def _complete_round[
                     ring._sq.sqe_head + UInt32(slot)
                 ) & ring._sq.ring_mask
                 var id = ring._sq.sqes[unsafe_offset=index].user_data
-                results[Int(id)] = Int(rc)
+                slots[Int(id)].result = Int(rc)
             ring._sq.sqe_tail = ring._sq.sqe_head
             ring._sq.sync_tail()
             break
@@ -119,7 +157,7 @@ def _complete_round[
                 wait_error = rc
             continue
         for cqe in CqPtr(ring._cq):
-            results[Int(cqe.user_data)] = Int(cqe.res)
+            slots[Int(cqe.user_data)].result = Int(cqe.res)
             outstanding -= 1
 
     if wait_error:
@@ -136,36 +174,20 @@ def _pread_many(
         cursor += request.length
 
 
-comptime _Address = MutPointer[c_void, MutUntrackedOrigin]
-
-
-struct _Batch(Movable):
+struct _Batch[depth: Int](Movable):
     """Reusable queue slots. No destination survives a call.
 
     Each slot reads one piece of at most _CHUNK bytes. A long range spreads
     over many slots, and a finished slot takes the next piece in request order.
+
+    Parameters:
+        depth: The number of slots, at most the ring's submission entries.
     """
 
-    comptime _IDLE = -1
+    var _slots: Array[_Slot, Self.depth]
 
-    var _request: List[Int]
-    """Index of the range each slot is reading, or _IDLE."""
-    var _done: List[Int]
-    """Position within that range of the slot's next byte."""
-    var _end: List[Int]
-    """Position within that range where the slot's piece ends."""
-    var _dest: List[_Address]
-    """Destination of that range's first byte."""
-    var _results: List[Int]
-
-    def __init__(out self, depth: Int):
-        self._request = List[Int](length=depth, fill=Self._IDLE)
-        self._done = List[Int](length=depth, fill=0)
-        self._end = List[Int](length=depth, fill=0)
-        self._dest = List[_Address](
-            length=depth, fill=_Address.unsafe_dangling()
-        )
-        self._results = List[Int](length=depth, fill=0)
+    def __init__(out self):
+        self._slots = Array[_Slot, Self.depth](fill=_Slot())
 
     def read[
         Dest: def(Int, Int) -> _Address
@@ -181,18 +203,18 @@ struct _Batch(Movable):
         dest maps a range's index, and the summed length of the ranges before
         it, to storage that holds the whole range and outlives this call.
         """
-        var depth = len(self._request)
-        # A call that raised can leave slots occupied.
-        for slot in range(depth):
-            self._request[slot] = Self._IDLE
+        # A call that raised can leave slots busy.
+        for ref slot in self._slots:
+            slot.busy = False
         var next = 0
         var start = 0
         var before = 0
         while True:
             var sq = ring.sq()
             var queued = 0
-            for slot in range(depth):
-                if self._request[slot] == Self._IDLE:
+            for i in range(Self.depth):
+                ref slot = self._slots[i]
+                if not slot.busy:
                     while (
                         next < len(requests) and start == requests[next].length
                     ):
@@ -201,66 +223,60 @@ struct _Batch(Movable):
                         next += 1
                     if next == len(requests):
                         continue
-                    self._request[slot] = next
-                    self._dest[slot] = dest(next, before)
-                    self._done[slot] = start
+                    slot.busy = True
+                    slot.request = next
+                    slot.dest = dest(next, before)
+                    slot.done = start
                     start += min(_CHUNK, requests[next].length - start)
-                    self._end[slot] = start
-                var done = self._done[slot]
-                var offset = requests[self._request[slot]].offset
+                    slot.end = start
+                var offset = requests[slot.request].offset + slot.done
                 # SAFETY: pieces are disjoint and lie within storage that dest
                 # keeps alive. A failed round drains all submitted reads.
                 _ = (
                     Read(
                         sq.__next__(),
                         fd,
-                        self._dest[slot].unsafe_offset(done),
-                        UInt(self._end[slot] - done),
+                        slot.dest.unsafe_offset(slot.done),
+                        UInt(slot.end - slot.done),
                     )
-                    .offset(UInt64(offset + done))
-                    .user_data(UInt64(slot))
+                    .offset(UInt64(offset))
+                    .user_data(UInt64(i))
                 )
                 queued += 1
             if not queued:
                 return
-            _complete_round(ring, queued, self._results)
+            _complete_round(ring, queued, Span(self._slots))
             self._settle(requests)
 
     def _settle(mut self, requests: Span[FileRange, _]) raises:
         """Record progress and free finished slots. Raise the first failure."""
-        var failed = Self._IDLE
-        for slot in range(len(self._request)):
-            var index = self._request[slot]
-            if index == Self._IDLE:
+        var failed: Optional[Int] = None
+        for i in range(Self.depth):
+            ref slot = self._slots[i]
+            if not slot.busy:
                 continue
-            var result = self._results[slot]
-            if result > 0:
-                _advance(requests[index], result, self._done[slot])
-                if self._done[slot] >= self._end[slot]:
-                    self._request[slot] = Self._IDLE
-            elif result != Int(Errno.EINTR.id):
-                if failed == Self._IDLE or self._precedes(slot, failed):
-                    failed = slot
-        if failed == Self._IDLE:
+            if slot.result > 0:
+                _advance(requests[slot.request], slot.result, slot.done)
+                slot.busy = slot.done < slot.end
+            elif slot.result != Int(Errno.EINTR.id):
+                if case .some(first) = failed:
+                    if not slot.precedes(self._slots[first]):
+                        continue
+                failed = i
+        guard case .some(first) = failed else:
             return
-        if self._results[failed] == 0:
+        ref slot = self._slots[first]
+        if slot.result == 0:
             # An earlier piece of this range is still short, so the file ends
             # there or later. Read on until it reports where.
-            for slot in range(len(self._request)):
-                if self._request[slot] == self._request[
-                    failed
-                ] and self._precedes(slot, failed):
+            for other in self._slots:
+                if (
+                    other.busy
+                    and other.request == slot.request
+                    and other.precedes(slot)
+                ):
                     return
-        _advance(
-            requests[self._request[failed]],
-            self._results[failed],
-            self._done[failed],
-        )
-
-    def _precedes(self, a: Int, b: Int) -> Bool:
-        if self._request[a] != self._request[b]:
-            return self._request[a] < self._request[b]
-        return self._done[a] < self._done[b]
+        _advance(requests[slot.request], slot.result, slot.done)
 
 
 struct PositionedReader(Movable):
@@ -268,7 +284,7 @@ struct PositionedReader(Movable):
 
     var _ring: Optional[IoUring[]]
     var _fallback_reason: Optional[String]
-    var _batch: _Batch
+    var _batch: _Batch[_DEPTH]
 
     def __init__(out self, *, allow_fallback: Bool = False) raises:
         """Set up a ring.
@@ -277,7 +293,7 @@ struct PositionedReader(Movable):
             allow_fallback: Use pread if ring setup fails, and record why in
                 fallback_reason(). Otherwise that failure raises.
         """
-        self._batch = _Batch(_DEPTH)
+        self._batch = _Batch[_DEPTH]()
         self._fallback_reason = None
         try:
             self._ring = IoUring[](sq_entries=_DEPTH)
@@ -298,7 +314,7 @@ struct PositionedReader(Movable):
     def __init__(out self, *, _ring: NoneType):
         self._ring = None
         self._fallback_reason = None
-        self._batch = _Batch(_DEPTH)
+        self._batch = _Batch[_DEPTH]()
 
     def fallback_reason(self) -> Optional[String]:
         """Return the setup error if this reader fell back to pread."""
