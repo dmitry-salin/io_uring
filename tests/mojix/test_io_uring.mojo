@@ -11,6 +11,7 @@ from mojix.io_uring import (
 )
 from mojix.fd import IoUringFileDescriptor
 from mojix.errno import Errno
+from kernel import kernel_has
 from std.testing import *
 
 
@@ -43,24 +44,32 @@ def _test_io_uring_setup[*, use_sq_array: Bool]() raises:
     assert_equal(params.sq_thread_cpu, 0)
     assert_equal(params.sq_thread_idle, 0)
     assert_equal(params.wq_fd, 0)
-    assert_equal(params.sq_off.head, 0)
-    assert_equal(params.sq_off.tail, 4)
-    assert_equal(params.cq_off.head, 8)
-    assert_equal(params.cq_off.tail, 12)
-    assert_equal(params.sq_off.ring_mask, 16)
-    assert_equal(params.cq_off.ring_mask, 20)
-    assert_equal(params.sq_off.ring_entries, 24)
-    assert_equal(params.cq_off.ring_entries, 28)
-    assert_equal(params.sq_off.dropped, 32)
-    assert_equal(params.sq_off.flags, 36)
-    assert_equal(params.cq_off.flags, 40)
-    assert_equal(params.cq_off.overflow, 44)
-    assert_equal(params.cq_off.cqes, 64)
+
+    # The kernel chooses the layout, so check only that the fields are distinct.
+    var offsets = [
+        params.sq_off.head,
+        params.sq_off.tail,
+        params.sq_off.ring_mask,
+        params.sq_off.ring_entries,
+        params.sq_off.dropped,
+        params.sq_off.flags,
+        params.cq_off.head,
+        params.cq_off.tail,
+        params.cq_off.ring_mask,
+        params.cq_off.ring_entries,
+        params.cq_off.flags,
+        params.cq_off.overflow,
+    ]
+    for i in range(len(offsets)):
+        assert_equal(offsets[i] % 4, 0)
+        assert_true(offsets[i] < params.cq_off.cqes)
+        for j in range(i):
+            assert_true(offsets[i] != offsets[j])
 
     comptime if use_sq_array:
-        assert_equal(
-            params.sq_off.array,
-            params.cq_off.cqes + params.cq_entries * UInt32(CQE_SIZE_DEFAULT),
+        assert_true(
+            params.sq_off.array
+            >= params.cq_off.cqes + params.cq_entries * UInt32(CQE_SIZE_DEFAULT)
         )
     else:
         assert_equal(params.sq_off.array, 0)
@@ -90,5 +99,6 @@ def test_io_uring_enter() raises:
 def main() raises:
     test_io_uring_register_enable_rings_error()
     test_io_uring_setup()
-    test_io_uring_setup_no_sq_array()
+    if kernel_has("NO_SQARRAY", 6, 6):
+        test_io_uring_setup_no_sq_array()
     test_io_uring_enter()

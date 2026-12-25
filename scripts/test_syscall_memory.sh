@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 for source in tests/mojix/test_bind.mojo tests/io_uring/test_buf.mojo; do
-    pixi run mojo build -I . --emit llvm "$source" -o "$tmp/out.ll"
+    pixi run mojo build -I . -I tests --emit llvm "$source" -o "$tmp/out.ll"
     grep -E 'asm (sideeffect )?"(syscall|svc)' "$tmp/out.ll" >"$tmp/calls"
     # Without this the check would pass if the calls stopped being recognized.
     grep -Eq '\(.*ptr ' "$tmp/calls"

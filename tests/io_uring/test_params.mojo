@@ -5,12 +5,12 @@ from std.testing import assert_equal, assert_true
 
 
 def check_rejected(sq_entries: UInt32, params: IoUringParams) raises:
-    var caught = False
     try:
         _ = Entries(sq_entries=sq_entries, params=params)
     except err:
-        caught = err is Errno.EINVAL
-    assert_true(caught)
+        assert_true(err is Errno.EINVAL)
+    else:
+        raise Error("invalid entries were accepted")
 
 
 def main() raises:

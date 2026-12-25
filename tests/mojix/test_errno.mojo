@@ -8,36 +8,36 @@ from std.testing import assert_equal, assert_raises, assert_true
 
 
 def test_match_a_wrapper_error() raises:
-    var caught = False
     try:
         listen(Fd(unsafe_fd=1 << 30), backlog=1)
     except err:
         # err is an Errno, so no text needs parsing.
-        caught = err is Errno.EBADF
-    assert_true(caught)
+        assert_true(err is Errno.EBADF)
+    else:
+        raise Error("listen accepted a bad descriptor")
 
 
 def test_match_a_ring_timeout() raises:
     var ring = IoUring(sq_entries=1)
     var ts = Timespec(tv_sec=0, tv_nsec=1000)
-    var caught = False
     try:
         _ = ring.cq(wait_nr=1, arg=WaitArg(ts).as_enter_arg())
     except err:
-        caught = err is Errno.ETIME
-    assert_true(caught)
+        assert_true(err is Errno.ETIME)
+    else:
+        raise Error("waiting on an idle ring did not time out")
 
 
 def test_untyped_callers_see_the_number() raises:
     def untyped() raises:
         listen(Fd(unsafe_fd=1 << 30), backlog=1)
 
-    var text = String()
     try:
         untyped()
     except err:
-        text = String(err)
-    assert_equal(text, "-9")
+        assert_equal(String(err), "-9")
+    else:
+        raise Error("listen accepted a bad descriptor")
 
 
 def main() raises:

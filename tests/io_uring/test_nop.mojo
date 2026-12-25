@@ -5,6 +5,7 @@ from mojix.net.types import AddrFamily, RecvFlags, SocketType
 from mojix.timespec import Timespec
 from io_uring import IoUring, Params, WaitArg
 from io_uring.op import Nop, Recv
+from kernel import kernel_has
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 
@@ -155,12 +156,12 @@ def test_cq_wait_with_partially_ready_queue() raises:
     assert_equal(len(cq), 2)
     assert_equal(cq.__next__().user_data, 1)
     assert_equal(cq.__next__().user_data, 2)
-    var stopped = False
     try:
         _ = cq.__next__()
     except StopIteration:
-        stopped = True
-    assert_true(stopped)
+        pass
+    else:
+        raise Error("iterated past the last completion")
 
 
 def test_cq_timeout_with_partially_ready_queue() raises:
@@ -178,10 +179,12 @@ def test_cq_timeout_with_partially_ready_queue() raises:
 
 
 def main() raises:
-    test_nop_no_sq_array()
+    if kernel_has("NO_SQARRAY", 6, 6):
+        test_nop_no_sq_array()
     test_default_depth_128()
-    test_nop_skip_cqe()
-    test_reused_entry_is_silent()
+    if kernel_has("skipping completions", 5, 17):
+        test_nop_skip_cqe()
+        test_reused_entry_is_silent()
     test_claim_clears_extended_entry()
     test_cq_wait_with_partially_ready_queue()
     test_cq_timeout_with_partially_ready_queue()

@@ -7,6 +7,7 @@ from mojix.io_uring import (
 from mojix.mm import Advice, madvise
 from io_uring import Fd, IoUring, Read
 from io_uring.buf import Buf, flags_to_index
+from kernel import kernel_has
 from std.tempfile import TemporaryDirectory
 from std.testing import assert_equal, assert_raises, assert_true
 
@@ -102,13 +103,16 @@ def test_failed_unregister_leaks_memory[is_registered: Bool]() raises:
         madvise(unsafe_ptr=ptr, len=len, advice=Advice.NORMAL)
 
 
+def test_ring[is_registered: Bool]() raises:
+    test_dropped_ring_frees_its_group[is_registered]()
+    test_read_into_selected_buffer[is_registered]()
+    test_failed_unregister_leaks_memory[is_registered]()
+    test_buf_into_index[is_registered]()
+
+
 def main() raises:
     test_flags_to_index()
-    test_dropped_ring_frees_its_group[False]()
-    test_dropped_ring_frees_its_group[True]()
-    test_read_into_selected_buffer[False]()
-    test_read_into_selected_buffer[True]()
-    test_failed_unregister_leaks_memory[False]()
-    test_failed_unregister_leaks_memory[True]()
-    test_buf_into_index[False]()
-    test_buf_into_index[True]()
+    if kernel_has("provided buffer rings", 5, 19):
+        test_ring[False]()
+    if kernel_has("registered ring descriptors", 6, 5):
+        test_ring[True]()
