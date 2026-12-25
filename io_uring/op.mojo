@@ -74,6 +74,15 @@ def _prep_addr[
     sqe.addr_or_splice_off_in_or_msgring_cmd = addr
 
 
+@inline(.always)
+def _span_len(span: Span[UInt8, _]) -> UInt:
+    """Clamp a length to the entry's 32-bit field.
+
+    A short transfer is already a valid result, unlike a truncated length.
+    """
+    return UInt(min(len(span), Int(UInt32.max)))
+
+
 trait SqeAttrs:
     def user_data(var self, value: UInt64) -> Self:
         ...
@@ -269,6 +278,22 @@ struct Read[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
+    @inline(.always)
+    def __init__[
+        Fd: IoUringFileDescriptor,
+    ](
+        out self,
+        ref[Self.origin] sqe: Sqe[Self.type],
+        fd: Fd,
+        span: MutSpan[UInt8, _],
+    ):
+        """Fill at most `len(span)` bytes of `span`.
+
+        The entry stores a raw address, so keep the memory alive and
+        unused until the completion arrives.
+        """
+        self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
+
     @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
@@ -332,6 +357,22 @@ struct Recv[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         )
         self.sqe = Pointer(to=sqe)
 
+    @inline(.always)
+    def __init__[
+        Fd: IoUringFileDescriptor,
+    ](
+        out self,
+        ref[Self.origin] sqe: Sqe[Self.type],
+        fd: Fd,
+        span: MutSpan[UInt8, _],
+    ):
+        """Fill at most `len(span)` bytes of `span`.
+
+        The entry stores a raw address, so keep the memory alive and
+        unused until the completion arrives.
+        """
+        self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
+
     @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
         self.sqe[].user_data = value
@@ -373,7 +414,7 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         out self,
         ref[Self.origin] sqe: Sqe[Self.type],
         fd: Fd,
-        unsafe_ptr: MutPointer[c_void, _],
+        unsafe_ptr: ImmPointer[c_void, _],
         len: UInt,
     ):
         _prep_rw(
@@ -384,6 +425,22 @@ struct Send[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
             UInt32(len),
         )
         self.sqe = Pointer(to=sqe)
+
+    @inline(.always)
+    def __init__[
+        Fd: IoUringFileDescriptor,
+    ](
+        out self,
+        ref[Self.origin] sqe: Sqe[Self.type],
+        fd: Fd,
+        span: ImmSpan[UInt8, _],
+    ):
+        """Transfer at most `len(span)` bytes out of `span`.
+
+        The entry stores a raw address, so keep the memory alive and
+        unchanged until the completion arrives.
+        """
+        self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
@@ -421,7 +478,7 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         out self,
         ref[Self.origin] sqe: Sqe[Self.type],
         fd: Fd,
-        unsafe_ptr: MutPointer[c_void, _],
+        unsafe_ptr: ImmPointer[c_void, _],
         len: UInt,
     ):
         _prep_rw(
@@ -432,6 +489,22 @@ struct SendZc[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
             UInt32(len),
         )
         self.sqe = Pointer(to=sqe)
+
+    @inline(.always)
+    def __init__[
+        Fd: IoUringFileDescriptor,
+    ](
+        out self,
+        ref[Self.origin] sqe: Sqe[Self.type],
+        fd: Fd,
+        span: ImmSpan[UInt8, _],
+    ):
+        """Transfer at most `len(span)` bytes out of `span`.
+
+        The entry stores a raw address, so keep the memory alive and
+        unchanged until the notification completion arrives.
+        """
+        self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:
@@ -480,7 +553,7 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
         out self,
         ref[Self.origin] sqe: Sqe[Self.type],
         fd: Fd,
-        unsafe_ptr: MutPointer[c_void, _],
+        unsafe_ptr: ImmPointer[c_void, _],
         len: UInt,
     ):
         _prep_rw(
@@ -491,6 +564,22 @@ struct Write[type: SQE, origin: MutOrigin](Operation, RegisterPassable):
             UInt32(len),
         )
         self.sqe = Pointer(to=sqe)
+
+    @inline(.always)
+    def __init__[
+        Fd: IoUringFileDescriptor,
+    ](
+        out self,
+        ref[Self.origin] sqe: Sqe[Self.type],
+        fd: Fd,
+        span: ImmSpan[UInt8, _],
+    ):
+        """Transfer at most `len(span)` bytes out of `span`.
+
+        The entry stores a raw address, so keep the memory alive and
+        unchanged until the completion arrives.
+        """
+        self = Self(sqe, fd, span.unsafe_ptr(), _span_len(span))
 
     @inline(.nodebug)
     def user_data(var self, value: UInt64) -> Self:

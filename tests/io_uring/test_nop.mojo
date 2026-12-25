@@ -93,10 +93,10 @@ def test_reused_entry_is_silent() raises:
     # A ring of one entry reuses the slot that the receive filled in.
     var ring = IoUring[](sq_entries=1)
     var fd = socket(AddrFamily.INET, SocketType.STREAM)
-    var byte = List[Int8](length=1, fill=0)
+    var byte = List[UInt8](length=1, fill=0)
     var sq = ring.sq()
     _ = (
-        Recv(sq.__next__(), fd, byte.unsafe_ptr(), 1)
+        Recv(sq.__next__(), fd, Span(byte))
         .recv_flags(RecvFlags.DONTWAIT)
         .user_data(77)
     )

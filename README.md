@@ -124,13 +124,17 @@ completion. This is the core of
 [examples/ring_read.mojo](examples/ring_read.mojo):
 
 ```mojo
+from io_uring import Fd, IoUring, Read
+
+var file = open("README.md", "r")
+var buffer = List[UInt8](length=64, fill=0)
 var ring = IoUring(sq_entries=8)
 
 var sq = ring.sq()
 if not sq:
     raise Error("submission queue is full")
 _ = (
-    Read(sq.__next__(), fd, buffer_ptr, UInt(len(buffer)))
+    Read(sq.__next__(), Fd.borrow(file), Span(buffer))
     .offset(0)
     .user_data(42)
 )
@@ -141,6 +145,10 @@ for cqe in ring.cq(wait_nr=0):
     if cqe.res < 0:
         raise Error(t"errno {-cqe.res}")
     print("request", cqe.user_data, "read", cqe.res, "bytes")
+
+# The kernel uses both until the completion arrives.
+_ = buffer^
+file^.close()
 ```
 
 Things to know:
@@ -148,16 +156,18 @@ Things to know:
 - **Failures don't raise.** A failed operation has a negative errno in
   `cqe.res`. `submit_and_wait` only raises if the submission itself fails.
 - **Completions arrive in any order.** Set `user_data` to tell them apart.
-- **Reads can be short.** `cqe.res` is the byte count, which may be less than
-  you asked for.
+- **Transfers can be short.** `cqe.res` is the byte count, which may be less
+  than you asked for. One operation moves at most 4 GiB, so a longer span is
+  always short.
 - **You keep memory and files alive.** The operation stores a raw address, which
   Mojo doesn't track. Hold on to the buffer and the open file until the
   completion arrives.
 - **Submitting without waiting** is `submit_and_wait(wait_nr=0)`.
 
-`io_uring.op` has `Accept`, `Connect`, `Nop`, `Read`, `Recv`, `Send`,
-`SendZc` and `Write`. File descriptors come from `mojix.fd`, and sockets from
-`mojix.net.socket`. The [tests](tests/io_uring) show timeouts, sockets and
+The operations are `Accept`, `Connect`, `Nop`, `Read`, `Recv`, `Send`,
+`SendZc` and `Write`. `Read` and `Recv` take a mutable span, and the sending
+operations accept a read-only one. `Fd.borrow(file)` gives the descriptor of an
+open file, and sockets come from `mojix.net.socket`. The [tests](tests/io_uring) show timeouts, sockets and
 provided buffers.
 
 ### Setup options
@@ -191,7 +201,7 @@ is their count. Dropping the buffer returns it to the kernel. Call
 Dropping the buffer ring unregisters it and frees its memory. Mojo drops a value
 after its last use, so end with `buf_ring^.unregister()`, which also reports a
 failure, once every operation that uses the group has completed. The compiler
-rejects moving or dropping the `IoUring` while its buffer ring is still in use.
+rejects moving the `IoUring` while its buffer ring is still in use.
 
 `unsafe_buf` trusts you to pass a completion that owns the selected buffer and a
 byte count that fits it.

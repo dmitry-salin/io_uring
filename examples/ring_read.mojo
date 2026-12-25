@@ -1,12 +1,9 @@
 """Submit one read of a file given as an argument and check its result."""
 
-from std.io import RawFileDescriptor
 from std.sys import argv
 
-from io_uring import IoUring
-from io_uring.op import Read
+from io_uring import Fd, IoUring, Read
 from mojix.errno import Errno
-from mojix.fd import Fd
 
 
 def main() raises:
@@ -14,7 +11,6 @@ def main() raises:
     if len(args) != 2:
         raise Error("usage: ring_read.mojo FILE")
     var file = open(args[1], "r")
-    var fd = Fd(unsafe_fd=RawFileDescriptor(file)._raw())
     var buffer = List[UInt8](length=64, fill=0)
     var ring = IoUring(sq_entries=8)
 
@@ -23,12 +19,7 @@ def main() raises:
     if not sq:
         raise Error("submission queue is full")
     _ = (
-        Read(
-            sq.__next__(),
-            fd,
-            buffer.unsafe_ptr().unsafe_bitcast[Int8](),
-            UInt(len(buffer)),
-        )
+        Read(sq.__next__(), Fd.borrow(file), Span(buffer))
         .offset(0)
         .user_data(42)
     )

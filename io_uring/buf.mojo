@@ -305,9 +305,7 @@ struct Buf[
         """Borrow the completed bytes until this buffer is consumed or recycled.
         """
         # Recycling ends access even if the backing ring remains mapped.
-        var ptr = rebind[Pointer[UInt8, o]](
-            self._buf_ptr.unsafe_bitcast[UInt8]()
-        )
+        var ptr = rebind[Pointer[UInt8, o]](self._buf_ptr)
         return Span(unsafe_ptr=ptr, length=len(self))
 
     @inline(.always)

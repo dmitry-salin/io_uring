@@ -1,4 +1,3 @@
-from mojix.fd import Fd
 from mojix.io_uring import (
     IoUringBufReg,
     IoUringCqeFlags,
@@ -6,10 +5,8 @@ from mojix.io_uring import (
     IoUringSqeFlags,
 )
 from mojix.mm import Advice, madvise
-from io_uring import IoUring
+from io_uring import Fd, IoUring, Read
 from io_uring.buf import Buf, flags_to_index
-from io_uring.op import Read
-from std.io import RawFileDescriptor
 from std.tempfile import TemporaryDirectory
 from std.testing import assert_equal, assert_raises, assert_true
 
@@ -58,12 +55,12 @@ def test_read_into_selected_buffer[is_registered: Bool]() raises:
         with open(path, "w") as writer:
             writer.write("abcdef")
         with open(path, "r") as reader:
-            var fd = Fd(unsafe_fd=RawFileDescriptor(reader)._raw())
+            var fd = Fd.borrow(reader)
             var buf_ring = ring.create_buf_ring(
                 bgid=2, entries=4, entry_size=64
             )
             # The kernel ignores the address when it selects a buffer.
-            var unused: Int8 = 0
+            var unused: UInt8 = 0
             var sq = ring.sq()
             _ = (
                 Read(sq.__next__(), fd, Pointer(to=unused), 64)

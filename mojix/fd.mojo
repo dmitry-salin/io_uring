@@ -9,6 +9,7 @@ from .io_uring import (
     IoUringSqeFlags,
     IoUringRsrcUpdate,
 )
+from std.io import FileHandle, RawFileDescriptor
 
 
 comptime UnsafeFd = c_int
@@ -88,6 +89,22 @@ struct Fd[origin: ImmOrigin = ImmUntrackedOrigin](
         """
 
         self._fd = unsafe_fd
+
+    @inline(.nodebug)
+    @staticmethod
+    def borrow[o: ImmOrigin, //](ref[o] file: FileHandle) -> Fd[o]:
+        """Borrows the descriptor of an open file.
+
+        The compiler rejects using the result after `file` is moved. It can't
+        see an operation in flight, so keep the file open until it completes.
+
+        Args:
+            file: The open file.
+
+        Returns:
+            A descriptor that is valid while `file` is.
+        """
+        return Fd[o](unsafe_fd=RawFileDescriptor(file)._raw())
 
     # ===------------------------------------------------------------------=== #
     # Trait implementations

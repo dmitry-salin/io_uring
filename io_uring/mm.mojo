@@ -131,9 +131,7 @@ struct Region(Movable):
         provides a mutable pointer by rebinding the MutUntrackedOrigin
         pointer to the Region's own mutable origin.
         """
-        var p8 = rebind[Pointer[UInt8, origin_of(self)]](
-            self.ptr.unsafe_bitcast[UInt8]()
-        )
+        var p8 = rebind[Pointer[UInt8, origin_of(self)]](self.ptr)
         return p8.unsafe_bitcast[T]()
 
     @inline(.always)

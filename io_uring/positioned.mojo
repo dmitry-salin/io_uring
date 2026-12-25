@@ -1,7 +1,6 @@
 """Synchronous exact reads on a borrowed file, independent of its cursor."""
 
 from std.io.file import FileHandle
-from std.io.file_descriptor import RawFileDescriptor
 
 from linux_raw.x86_64.general import __NR_pread64
 from linux_raw.x86_64.syscall import syscall
@@ -330,15 +329,11 @@ struct PositionedReader(Movable):
             raise Error("Destination length differs from total batch length")
         if not len(dst):
             return
-        var fd = Fd[origin_of(file)](unsafe_fd=RawFileDescriptor(file)._raw())
+        var fd = Fd.borrow(file)
         guard case .some(ref ring) = self._ring else:
             _pread_many(fd, requests, dst)
             return
-        var base = (
-            dst.unsafe_ptr()
-            .unsafe_bitcast[c_void]()
-            .unsafe_origin_cast[MutUntrackedOrigin]()
-        )
+        var base = dst.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
 
         def packed(index: Int, before: Int) {imm base} -> _Address:
             return base.unsafe_offset(before)
@@ -371,14 +366,13 @@ struct PositionedReader(Movable):
         var buffers = List[List[UInt8]](
             length=len(requests), fill_with=allocate
         )
-        var fd = Fd[origin_of(file)](unsafe_fd=RawFileDescriptor(file)._raw())
+        var fd = Fd.borrow(file)
         if case .some(ref ring) = self._ring:
 
             def separate(index: Int, before: Int) {imm buffers} -> _Address:
                 return (
                     buffers[index]
                     .unsafe_ptr()
-                    .unsafe_bitcast[c_void]()
                     .unsafe_mut_cast[True]()
                     .unsafe_origin_cast[MutUntrackedOrigin]()
                 )
